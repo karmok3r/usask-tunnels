@@ -7,7 +7,8 @@
 <meta name="description" content="3D map of the University of Saskatchewan tunnels and skywalks around the Bowl, with indoor routes and live position for walking the tunnels on a phone.">
 <meta name="theme-color" content="#0b6b3d">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192.png">
+<link rel="icon" href="icons/usask-crest.svg" type="image/svg+xml">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -30,7 +31,7 @@
   <div id="loading">Loading the USask tunnel map…</div>
 
   <header id="top">
-    <div id="brand"><span id="mark" aria-hidden="true"></span><span>USask Tunnels</span></div>
+    <a id="brand" href="https://www.usask.ca/" target="_blank" rel="noopener" title="University of Saskatchewan homepage"><img id="mark" src="icons/usask-crest.svg" alt="University of Saskatchewan" width="22" height="26"><span>USask Tunnels</span></a>
     <div id="modes" role="group" aria-label="View">
       <button type="button" data-m="map" aria-pressed="true">Map</button>
       <button type="button" data-m="3d" aria-pressed="false">3D</button>
@@ -88,7 +89,7 @@
     </section>
     <section>
       <h2>View</h2>
-      <label class="chk"><input type="checkbox" id="xray"> X-ray: see tunnels through the ground</label>
+      <label class="chk"><input type="checkbox" id="xray"> X-ray: see-through buildings and ground</label>
       <label class="chk"><input type="checkbox" id="ctx" checked> Surrounding buildings</label>
       <label class="chk"><input type="checkbox" id="labs"> Building names</label>
       <p class="mute">Map and 3D: drag to move, pinch or scroll to zoom. Inside: drag to look around, hold the arrows (or W and S) to walk.</p>

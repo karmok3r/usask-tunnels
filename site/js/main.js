@@ -19,7 +19,7 @@ const TOUR = ['place_riel', 'arts', 'thorvaldson', 'geology', 'wpt', 'physics', 
 
 let D, net, scene, camera, renderer, controls, sun, ground, corr, mats, tracker;
 const B = {}, labels = [], pickables = [];
-let mode = pref('mode', 'map'), xray = pref('xray', true), showLabels = pref('labels', true);
+let mode = pref('mode', 'map'), xray = pref('xray2', false), showLabels = pref('labels', true);
 let selected = null, routeWalk = [], routeMesh = null, anim = null, tween = null, follow = true, placing = false;
 let fp = { yaw: 0, pitch: -.05, pos: null };   // first-person state
 const me = {};
@@ -62,11 +62,16 @@ function build() {
   Object.assign(sun.shadow.camera, { left: -700, right: 700, top: 500, bottom: -500, near: 10, far: 1600 });
   sun.target.position.set(-100, 0, -50); scene.add(sun, sun.target);
 
-  ground = satelliteGround(D.meta.bounds, 220, (n, t, f) => { $('imgStatus').textContent = f && n + f === t ? `Satellite: ${f} tiles failed to load` : n < t ? `Satellite ${n}/${t}` : ''; });
+  ground = satelliteGround(D.meta.bounds, 220, (n, t, f) => { if (me.roofTex) me.roofTex.needsUpdate = true; $('imgStatus').textContent = f && n + f === t ? `Satellite: ${f} tiles failed to load` : n < t ? `Satellite ${n}/${t}` : ''; });
   ground.renderOrder = 0; scene.add(ground);
 
   // buildings
-  const roof = new THREE.MeshStandardMaterial({ map: TX.roof(), roughness: 1 }); roof.map.repeat.set(1 / 10, 1 / 10);
+  // roofs show the real rooftop: the satellite canvas, mapped by world x/z (cap UVs are shape coords = x, -z)
+  const gW = ground.geometry.parameters.width, gH = ground.geometry.parameters.height;
+  const roofTex = ground.material.map.clone();
+  roofTex.repeat.set(1 / gW, 1 / gH); roofTex.offset.set(-(ground.position.x - gW / 2) / gW, (ground.position.z + gH / 2) / gH);
+  me.roofTex = roofTex;
+  const roof = new THREE.MeshStandardMaterial({ map: roofTex, roughness: .95, color: 0xf2f2f2 });
   const wallTex = TX.stone(0); wallTex.repeat.set(1 / 8, -1 / 8);
   const ctxTex = TX.stone(1); ctxTex.repeat.set(1 / 8, -1 / 8);
   me.roof = roof; me.ctxMat = new THREE.MeshStandardMaterial({ map: ctxTex, roughness: .95, transparent: true });
@@ -77,15 +82,19 @@ function build() {
     g.rotateX(-Math.PI / 2); g.translate(0, base, 0); return dropBottom(g);
   };
   me.ctx = new THREE.Group();
-  for (const b of D.ctx) { const m = new THREE.Mesh(prism(b.fp, 0, b.h), [me.ctxRoof, me.ctxMat]); m.castShadow = m.receiveShadow = true; m.renderOrder = 1; me.ctx.add(m); }
+  const edgeMat = new THREE.LineBasicMaterial({ color: 0xf4efe2, transparent: true, opacity: .75 }); me.edgeMat = edgeMat;
+  const outline = (m, g) => { const e = new THREE.LineSegments(new THREE.EdgesGeometry(g, 35), edgeMat); e.renderOrder = 1; e.raycast = () => {}; m.add(e); };
+  for (const b of D.ctx) { const g = prism(b.fp, 0, b.h), m = new THREE.Mesh(g, [me.ctxRoof, me.ctxMat]); m.castShadow = m.receiveShadow = true; m.renderOrder = 1; outline(m, g); me.ctx.add(m); }
   scene.add(me.ctx);
   for (const b of D.buildings) {
     const h = b.storeys * D.meta.storey, base = 0;
-    const wall = new THREE.MeshStandardMaterial({ map: wallTex, roughness: .9, transparent: true, emissive: TX.GREEN, emissiveIntensity: 0 });
+    let hsh = 0; for (const ch of b.id) hsh = (hsh * 31 + ch.charCodeAt(0)) >>> 0;   // stable per-building stone tint
+    const tint = new THREE.Color().setHSL(.1 + (hsh % 7) * .006, .12 + (hsh % 5) * .03, .9 + (hsh % 3) * .035);
+    const wall = new THREE.MeshStandardMaterial({ map: wallTex, color: tint, roughness: .9, transparent: true, emissive: TX.GREEN, emissiveIntensity: 0 });
     const roofM = roof.clone(); roofM.transparent = true;
     const grp = new THREE.Group();
     for (const f of b.fp) {
-      const m = new THREE.Mesh(prism(f, base, h - base), [roofM, wall]);
+      const g = prism(f, base, h - base), m = new THREE.Mesh(g, [roofM, wall]); outline(m, g);
       m.castShadow = m.receiveShadow = true; m.renderOrder = 1; m.userData = { kind: 'b', id: b.id }; pickables.push(m); grp.add(m);
     }
     scene.add(grp);
@@ -151,6 +160,7 @@ function applyXray() {
   ground.material.opacity = x ? .62 : 1; ground.material.depthWrite = !x; ground.material.transparent = x; ground.material.needsUpdate = true;
   for (const id in B) for (const m of [B[id].wall, B[id].roofM]) { m.opacity = x ? .42 : 1; m.depthWrite = !x; m.needsUpdate = true; }
   for (const m of [me.ctxMat, me.ctxRoof]) { m.opacity = x ? .3 : 1; m.depthWrite = !x; m.needsUpdate = true; }
+  me.edgeMat.opacity = x ? .3 : .75;
   const all = [mats.floor, mats.tiles, mats.ceil, mats.shell, mats.frame, mats.roof, mats.gold, mats.slab, ...mats.pipe, ...Object.values(mats.wall)];
   for (const id in net.links) if (net.links[id].mat) all.push(net.links[id].mat);
   for (const m of all) { m.transparent = x; m.needsUpdate = true; }
@@ -519,7 +529,7 @@ function ui() {
   $('tour').addEventListener('click', () => { tourRoute(); startAnim(); if (coarse) openSheet(false); });
   $('hudStop').addEventListener('click', stopAnim);
   document.querySelectorAll('#modes button').forEach(b => b.addEventListener('click', () => { stopAnim(); setMode(b.dataset.m); }));
-  $('xray').addEventListener('change', e => { xray = e.target.checked; keep('xray', xray); applyXray(); });
+  $('xray').addEventListener('change', e => { xray = e.target.checked; keep('xray2', xray); applyXray(); });
   $('labs').checked = showLabels; $('labs').addEventListener('change', e => { showLabels = e.target.checked; keep('labels', showLabels); });
   $('ctx').addEventListener('change', e => { me.ctx.visible = e.target.checked; });
   $('locBtn').addEventListener('click', locate);
