@@ -1,0 +1,9 @@
+# Source material that is not ours to publish (USask maps and video) or is large raw data
+reference/maps/
+reference/video/
+reference/osm/
+reference/data/campus-map-vectors.json
+# local tooling
+__pycache__/
+*.pyc
+.claude/

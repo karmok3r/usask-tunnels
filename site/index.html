@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>USask Tunnels</title>
+<meta name="description" content="3D map of the University of Saskatchewan tunnels and skywalks around the Bowl, with indoor routes and live position for walking the tunnels on a phone.">
+<meta name="theme-color" content="#0b6b3d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body data-mode="map">
+<div id="stage">
+  <canvas id="c" aria-label="3D map of the USask tunnels and skywalks"></canvas>
+  <div id="labels"></div>
+  <div id="tip" hidden></div>
+  <div id="loading">Loading the USask tunnel map…</div>
+
+  <header id="top">
+    <div id="brand"><span id="mark" aria-hidden="true"></span><span>USask Tunnels</span></div>
+    <div id="modes" role="group" aria-label="View">
+      <button type="button" data-m="map" aria-pressed="true">Map</button>
+      <button type="button" data-m="3d" aria-pressed="false">3D</button>
+      <button type="button" data-m="inside" aria-pressed="false">Inside</button>
+    </div>
+  </header>
+
+  <div id="status" role="status" hidden></div>
+  <div id="placeHint">Tap where you are on the map</div>
+  <div id="where" aria-live="polite"></div>
+
+  <div id="fabs">
+    <button type="button" id="hereBtn" class="fab" aria-label="Set my position by tapping the map" title="I'm here">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>
+    </button>
+    <button type="button" id="locBtn" class="fab" aria-pressed="false" aria-label="Show and follow my location" title="My location">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm9 3h-2.07A7 7 0 0 0 13 5.07V3h-2v2.07A7 7 0 0 0 5.07 11H3v2h2.07A7 7 0 0 0 11 18.93V21h2v-2.07A7 7 0 0 0 18.93 13H21v-2zm-9 6a5 5 0 1 1 0-10 5 5 0 0 1 0 10z"/></svg>
+    </button>
+  </div>
+
+  <div id="move">
+    <button type="button" id="mvF" aria-label="Walk forward"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5l7 9H5z"/></svg></button>
+    <button type="button" id="mvB" aria-label="Walk back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19l-7-9h14z"/></svg></button>
+  </div>
+
+  <div id="hud" hidden><div class="hudtxt"><b id="hudTxt">Walking</b><div class="bar"><i id="hudBar"></i></div></div><button type="button" id="hudStop">Stop</button></div>
+</div>
+
+<aside id="sheet">
+  <button type="button" id="sheetBtn" aria-expanded="false" aria-controls="sheetBody"><span class="grip"></span><span id="sheetTitle">Route <span id="rsum"></span></span></button>
+  <div id="sheetBody">
+    <section>
+      <h1>USask tunnels and skywalks</h1>
+      <p>About 1.5 km of tunnels and skywalks loop around the Bowl and link more than 20 buildings, roughly a 12-minute walk (USask).</p>
+      <div class="key"><span><i class="dot t-tunnel"></i>Tunnel</span><span><i class="dot t-skywalk"></i>Skywalk</span><span><i class="dot t-route"></i>Your route</span><span><i class="dot t-me"></i>You</span></div>
+    </section>
+    <section>
+      <h2>Find an indoor route</h2>
+      <div class="row">
+        <div><label class="f" for="from">From</label><select id="from"></select></div>
+        <button type="button" id="swap" aria-label="Swap from and to"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h11l-3-3 1.4-1.4L21.8 8l-5.4 5.4L15 12l3-3H7zm10 10H6l3 3-1.4 1.4L2.2 16l5.4-5.4L9 12l-3 3h11z"/></svg></button>
+        <div><label class="f" for="to">To</label><select id="to"></select></div>
+      </div>
+      <div class="btns"><button type="button" id="walk" class="pri">Walk this route</button><button type="button" id="tour">Video tour loop</button></div>
+      <div id="route"></div>
+    </section>
+    <section id="sel"></section>
+    <section>
+      <h2>Live position</h2>
+      <p class="mute">GPS does not reach the tunnels. The map uses your phone's location (Wi-Fi based indoors, often 10 to 40 m off), snaps it to the nearest corridor and counts your steps in between, using the compass for direction. Tap the pin button and then the map to correct it.</p>
+      <p id="trackInfo" class="mute">Location is off.</p>
+      <label class="f" for="stepLen">Step length <output id="stepOut"></output></label>
+      <input type="range" id="stepLen" min=".5" max=".9" step=".01">
+      <div class="btns"><button type="button" id="stopLoc">Stop location</button><button type="button" id="sim">Simulate the tour walk</button></div>
+    </section>
+    <section>
+      <h2>View</h2>
+      <label class="chk"><input type="checkbox" id="xray"> X-ray: see tunnels through the ground</label>
+      <label class="chk"><input type="checkbox" id="ctx" checked> Surrounding buildings</label>
+      <label class="chk"><input type="checkbox" id="labs"> Building names</label>
+      <p class="mute">Map and 3D: drag to move, pinch or scroll to zoom. Inside: drag to look around, hold the arrows (or W and S) to walk.</p>
+      <p id="imgStatus" class="mute"></p>
+    </section>
+    <footer>
+      <p>Heights are mostly estimates; tunnel depth (about 4.5 m) and skywalk height (level 2) are assumed. Corridor routes follow the USask tunnel and campus maps and are approximate inside buildings.</p>
+      <p>Imagery: Esri, Maxar, Earthstar Geographics, and the GIS User Community. Footprints © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Tour video: <a href="https://youtu.be/gjWCy_jL9uA">University of Saskatchewan</a>. An unofficial student project, not affiliated with USask.</p>
+    </footer>
+  </div>
+</aside>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
