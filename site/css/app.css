@@ -43,11 +43,33 @@ body[data-mode=inside] #move{display:flex}
 #move button{width:60px;height:60px;border-radius:12px;border:0;background:rgba(11,107,61,.92);display:grid;place-items:center;touch-action:none;cursor:pointer}
 #move svg{width:30px;height:30px;fill:#fff}
 
-#hud{position:absolute;left:12px;right:76px;bottom:calc(20px + var(--safe-b));display:flex;gap:12px;align-items:center;background:#fff;color:#10201a;border-radius:10px;padding:8px 8px 8px 14px;box-shadow:0 2px 10px rgba(0,0,0,.25);max-width:520px}
+#hud{position:absolute;left:calc(12px + 244px + 8px + 40px + 12px);right:76px;bottom:calc(20px + var(--safe-b));background:#fff;color:#10201a;border-radius:12px;padding:10px 12px;box-shadow:0 2px 10px rgba(0,0,0,.25);max-width:620px;display:flex;flex-direction:column;gap:8px}
 #hud[hidden]{display:none}
-.hudtxt{flex:1}.hudtxt b{font-weight:700}
-.bar{height:4px;background:#e3e7e2;border-radius:2px;margin-top:4px}.bar i{display:block;height:100%;width:0;background:var(--gold);border-radius:2px}
-#hud button{min-height:40px;border:1px solid #d5dbd5;background:#fff;color:#10201a;border-radius:8px;padding:0 14px;font-weight:700;cursor:pointer}
+.hudmain{display:flex;gap:12px;align-items:center}
+#hudArrow{width:40px;height:40px;flex:none;fill:#fff;background:var(--green);border-radius:10px;padding:6px;transition:transform .3s ease}
+.hudtxt{flex:1;display:flex;flex-direction:column;line-height:1.25}.hudtxt b{font-weight:800;font-size:16px}
+#hudStep{color:#53625b;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+#hudNext{font-size:14px;color:#2b3a33}
+.bar{height:4px;background:#e3e7e2;border-radius:2px;margin-top:5px}.bar i{display:block;height:100%;width:0;background:var(--gold);border-radius:2px}
+.hudctl{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.hudctl button,.hudctl select{min-height:40px;border:1px solid #d5dbd5;background:#fff;color:#10201a;border-radius:8px;font-weight:700;cursor:pointer}
+.hudctl button{padding:0 10px;display:grid;place-items:center}.hudctl button svg{width:20px;height:20px;fill:#10201a}
+.hudctl select{width:auto;padding:0 8px;font-size:14px;background:#fff}
+#hudJump{flex:1;min-width:120px;max-width:260px}
+#hudStop{margin-left:auto;padding:0 14px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+#nav{position:absolute;left:12px;bottom:calc(20px + var(--safe-b));display:flex;align-items:flex-end;gap:8px}
+#miniBox{background:#fff;border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.25);padding:6px;width:244px}
+#mini{display:block;width:232px;height:168px;border-radius:8px;cursor:crosshair;background:#eef1ea}
+#miniCap{font:600 13px/1.25 Overpass,sans-serif;color:#10201a;padding:6px 4px 2px;min-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#navBtns{display:flex;flex-direction:column;gap:6px}
+#navBtns button{width:40px;height:40px;border:0;border-radius:10px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.22);display:grid;place-items:center;cursor:pointer}
+#navBtns svg{width:22px;height:22px;fill:#3c4a43}
+body[data-mode=inside] #navBtns #zIn,body[data-mode=inside] #navBtns #zOut,body[data-mode=inside] #navBtns #north{display:none}
+#move{left:calc(12px + 244px + 12px + 48px)}
+body.walking #move{display:none!important}
+body[data-mode=inside] #where{display:none}
 
 #sheet{background:var(--bg);border-left:1px solid var(--line);overflow-y:auto}
 #sheetBtn{display:none}
@@ -77,6 +99,10 @@ ol.steps{list-style:none;margin:10px 0 0;padding:0}
 ol.steps li{display:flex;gap:10px;padding:7px 0;border-top:1px dashed var(--line);font-size:15px}
 ol.steps li:first-child{border-top:0}ol.steps .dot{margin-top:5px}
 ol.steps small{display:block;color:var(--mute);font-size:13px}
+ol.steps li>div{flex:1}
+.go{flex:none;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--chip);display:grid;place-items:center;cursor:pointer;align-self:center}
+.go svg{width:16px;height:16px;fill:var(--green2)}
+#northIco{transition:transform .1s linear}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
 .chips button{min-height:36px;padding:5px 10px;font-size:14px;border:1px solid var(--line);background:var(--chip);border-radius:999px;cursor:pointer}
 .chk{display:flex;align-items:center;gap:10px;min-height:40px;font-size:15px;cursor:pointer}
@@ -85,6 +111,10 @@ input[type=range]{width:100%;accent-color:var(--green);min-height:36px}
 a{color:var(--green2)}
 footer{font-size:13px;color:var(--mute);border-top:1px solid var(--line);padding-top:14px}
 
+@media (min-width:901px) and (max-width:1280px){
+  #hud{top:calc(64px + var(--safe-t));bottom:auto;left:12px;right:12px;margin:0 auto}
+  body.walking #status{display:none}
+}
 @media (max-width:900px){
   body{grid-template-columns:minmax(0,1fr)}
   #sheet{position:fixed;left:0;right:0;bottom:0;max-height:72svh;border-left:0;border-radius:16px 16px 0 0;box-shadow:0 -4px 20px rgba(0,0,0,.22);transform:translateY(calc(100% - 58px - var(--safe-b)));transition:transform .25s ease;z-index:5}
@@ -94,7 +124,16 @@ footer{font-size:13px;color:var(--mute);border-top:1px solid var(--line);padding
   #sheetTitle{font-weight:800}#rsum{font-weight:600;color:var(--mute);margin-left:6px}
   #sheetBody{padding-top:4px}
   #fabs,#move,#hud{bottom:calc(76px + var(--safe-b))}
-  #where{bottom:calc(220px + var(--safe-b))}
+  #hud{left:12px;right:76px}
+  #move{left:12px}
+  #nav{left:auto;right:12px;bottom:calc(76px + 126px + var(--safe-b))}
+  #navBtns{display:none}
+  body:not([data-mode=inside]) #nav{display:none}
+  body.walking #nav{bottom:calc(76px + 186px + var(--safe-b))}
+  #miniBox{width:150px;padding:4px}
+  #mini{width:142px;height:104px}
+  #miniCap{font-size:12px;padding:4px 2px 0}
+  #hudJump{max-width:none}
   #brand span:last-child{display:none}
 }
 @media (prefers-reduced-motion:reduce){#sheet{transition:none}}

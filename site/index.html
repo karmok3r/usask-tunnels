@@ -57,7 +57,35 @@
     <button type="button" id="mvB" aria-label="Walk back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19l-7-9h14z"/></svg></button>
   </div>
 
-  <div id="hud" hidden><div class="hudtxt"><b id="hudTxt">Walking</b><div class="bar"><i id="hudBar"></i></div></div><button type="button" id="hudStop">Stop</button></div>
+  <div id="nav">
+    <div id="miniBox">
+      <canvas id="mini" aria-label="Overview map of the whole network. Click to go to a place." role="img"></canvas>
+      <div id="miniCap" aria-live="polite"></div>
+    </div>
+    <div id="navBtns" role="group" aria-label="Map controls">
+      <button type="button" id="zIn" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg></button>
+      <button type="button" id="zOut" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h14v2H5z"/></svg></button>
+      <button type="button" id="north" aria-label="Turn the map north up" title="North up"><svg id="northIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l5 10h-10z" fill="#c8352b"/><path d="M12 22l-5-10h10z"/></svg></button>
+      <button type="button" id="campus" aria-label="Show the whole campus" title="Whole campus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v2H6v4H4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 0h2v6h-6v-2h4z"/></svg></button>
+    </div>
+  </div>
+
+  <div id="hud" hidden>
+    <div class="hudmain">
+      <svg id="hudArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 8h-4.5v10h-5V11H5z"/></svg>
+      <div class="hudtxt"><small id="hudStep"></small><b id="hudTxt">Walking</b><span id="hudNext"></span><div class="bar"><i id="hudBar"></i></div></div>
+    </div>
+    <div class="hudctl">
+      <button type="button" id="hudPrev" aria-label="Previous step" title="Previous step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zm3 7l10-7v14z"/></svg></button>
+      <button type="button" id="hudPlay" aria-label="Pause" title="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="hudPlayIco" d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg></button>
+      <button type="button" id="hudFwd" aria-label="Next step" title="Next step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM5 5l10 7-10 7z"/></svg></button>
+      <label class="sr" for="hudSpeed">Speed</label>
+      <select id="hudSpeed" title="Speed"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select>
+      <label class="sr" for="hudJump">Skip to</label>
+      <select id="hudJump" title="Skip to a place"></select>
+      <button type="button" id="hudStop">Stop</button>
+    </div>
+  </div>
 </div>
 
 <aside id="sheet">

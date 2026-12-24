@@ -38,9 +38,11 @@ async function boot() {
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   // URL options: ?mode=map|3d|inside  ?view=<corridor id> (open that corridor)  ?sim (simulate the tour walk)
   const q = new URLSearchParams(location.search);
-  if (q.get('view') && net.links[q.get('view')]) { select('l', q.get('view'), q.get('mode') !== 'inside'); if (q.get('mode') === 'inside') $('goIn').click(); }
+  if (q.get('view') && net.links[q.get('view')]) { select('l', q.get('view'), q.get('mode') !== 'inside'); if (q.get('mode') === 'inside') { $('goIn').click(); if (q.has('yaw')) fp.yaw = +q.get('yaw') * Math.PI / 180; } }
   else if (['map', '3d', 'inside'].includes(q.get('mode'))) setMode(q.get('mode'), true);
   if (q.has('sim')) simulateTour();
+  if (q.has('walk')) startAnim(+q.get('walk') || 0);
+  if (q.has('debug')) { xray = true; applyXray(); me.dbg = true; corr.interior.visible = true; const f = B[q.get('debug')]; if (f) { const p = f.pos.clone(); camera.position.set(p.x + 1, +q.get('h') || 90, p.z + 1); controls.target.copy(p); controls.update(); tween = null; } }   // ?walk=<step> starts the walkthrough at that step
 }
 
 function build() {
@@ -84,7 +86,12 @@ function build() {
   me.ctx = new THREE.Group();
   const edgeMat = new THREE.LineBasicMaterial({ color: 0xf4efe2, transparent: true, opacity: .75 }); me.edgeMat = edgeMat;
   const outline = (m, g) => { const e = new THREE.LineSegments(new THREE.EdgesGeometry(g, 35), edgeMat); e.renderOrder = 1; e.raycast = () => {}; m.add(e); };
-  for (const b of D.ctx) { const g = prism(b.fp, 0, b.h), m = new THREE.Mesh(g, [me.ctxRoof, me.ctxMat]); m.castShadow = m.receiveShadow = true; m.renderOrder = 1; outline(m, g); me.ctx.add(m); }
+  me.ghostable = [];
+  for (const b of D.ctx) {
+    const g = prism(b.fp, 0, b.h), mats2 = [me.ctxRoof.clone(), me.ctxMat.clone()], m = new THREE.Mesh(g, mats2);
+    m.castShadow = m.receiveShadow = true; m.renderOrder = 1; outline(m, g); me.ctx.add(m);
+    me.ghostable.push({ fps: [b.fp], mats: mats2, ctx: true });
+  }
   scene.add(me.ctx);
   for (const b of D.buildings) {
     const h = b.storeys * D.meta.storey, base = 0;
@@ -99,6 +106,7 @@ function build() {
     }
     scene.add(grp);
     B[b.id] = { ...b, h, wall, roofM, pos: new THREE.Vector3(b.c[0], 0, b.c[1]) };
+    me.ghostable.push({ fps: b.fp, mats: [wall, roofM], id: b.id });
     const el = document.createElement('button'); el.type = 'button'; el.className = 'lab'; el.textContent = short(b.name);
     el.addEventListener('click', () => select('b', b.id, true));
     $('labels').appendChild(el); labels.push({ el, id: b.id, p: new THREE.Vector3(b.c[0], h + 3, b.c[1]) });
@@ -159,13 +167,14 @@ function applyXray() {
   const x = xray && mode !== 'inside';
   ground.material.opacity = x ? .62 : 1; ground.material.depthWrite = !x; ground.material.transparent = x; ground.material.needsUpdate = true;
   for (const id in B) for (const m of [B[id].wall, B[id].roofM]) { m.opacity = x ? .42 : 1; m.depthWrite = !x; m.needsUpdate = true; }
-  for (const m of [me.ctxMat, me.ctxRoof]) { m.opacity = x ? .3 : 1; m.depthWrite = !x; m.needsUpdate = true; }
+  for (const g of me.ghostable) if (g.ctx) for (const m of g.mats) { m.opacity = x ? .3 : 1; m.depthWrite = !x; m.needsUpdate = true; }
   me.edgeMat.opacity = x ? .3 : .75;
   const all = [mats.floor, mats.tiles, mats.ceil, mats.shell, mats.frame, mats.roof, mats.gold, mats.slab, ...mats.pipe, ...Object.values(mats.wall)];
   for (const id in net.links) if (net.links[id].mat) all.push(net.links[id].mat);
   for (const m of all) { m.transparent = x; m.needsUpdate = true; }
   sun.castShadow = !coarse && !x;
   $('xray').checked = xray;
+  ghosted = new Set();
 }
 
 function setMode(m, now) {
@@ -173,6 +182,7 @@ function setMode(m, now) {
   document.querySelectorAll('#modes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m));
   document.body.dataset.mode = m;
   applyXray(); routeLook();
+  corr.interior.visible = m === 'inside' || !!me.dbg;
   controls.enabled = m !== 'inside';
   if (m === 'inside') {
     const p = tracker?.point();
@@ -235,6 +245,118 @@ function updateFP(dt) {
   camera.rotation.set(fp.pitch, fp.yaw, 0, 'YXZ');
   $('where').textContent = whereText(fp.pos);
 }
+
+/* In the Inside view, buildings the corridor runs into turn see-through, so their outer walls never block the way. */
+let ghosted = new Set();
+const segDist = (px, pz, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(ax + dx * t - px, az + dz * t - pz); };
+function fpDist(fps, x, z) {
+  let d = 1e9;
+  for (const f of fps) {
+    let c = false;
+    for (let i = 0, k = f.length - 1; i < f.length; k = i++) {
+      const [xi, zi] = f[i], [xk, zk] = f[k];
+      if ((zi > z) !== (zk > z) && x < (xk - xi) * (z - zi) / (zk - zi) + xi) c = !c;
+      d = Math.min(d, segDist(x, z, xi, zi, xk, zk));
+    }
+    if (c) return 0;
+  }
+  return d;
+}
+function ghostNear() {
+  const want = new Set();
+  if (mode === 'inside' && fp.pos) {
+    const p = pointAt(net, fp.pos), f = fpDir();
+    // anything within 35 m, or within 60 m straight ahead, is see-through
+    me.ghostable.forEach((g, i) => {
+      const d = fpDist(g.fps, p.x, p.z);
+      if (d < 35 || fpDist(g.fps, p.x + f.x * 30, p.z + f.z * 30) < 30) want.add(i);
+    });
+  }
+  const xr = xray && mode !== 'inside';
+  for (const i of new Set([...ghosted, ...want])) {
+    const on = want.has(i); if (on === ghosted.has(i)) continue;
+    const g = me.ghostable[i], off = xr ? (g.ctx ? .3 : .42) : 1;
+    for (const mm of g.mats) { mm.opacity = on ? .14 : off; mm.depthWrite = !on && !xr; mm.needsUpdate = true; }
+  }
+  ghosted = want;
+}
+
+/* ---------------- overview mini-map and map controls ---------------- */
+const mini = { k: 1, x0: 0, z0: 0, layer: null, last: 0 };
+function miniSetup() {
+  const cv = $('mini'), r = cv.getBoundingClientRect(), dpr = Math.min(devicePixelRatio, 2);
+  if (!r.width) return;
+  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (const n of net.nodes) { x0 = Math.min(x0, n.x); x1 = Math.max(x1, n.x); z0 = Math.min(z0, n.z); z1 = Math.max(z1, n.z); }
+  const pad = 30; x0 -= pad; x1 += pad; z0 -= pad; z1 += pad;
+  const k = Math.min(cv.width / (x1 - x0), cv.height / (z1 - z0));
+  Object.assign(mini, { k, x0: x0 - (cv.width / k - (x1 - x0)) / 2, z0: z0 - (cv.height / k - (z1 - z0)) / 2, dpr });
+  const L = document.createElement('canvas'); L.width = cv.width; L.height = cv.height; const g = L.getContext('2d');
+  g.fillStyle = '#eef1ea'; g.fillRect(0, 0, L.width, L.height);
+  const P = (x, z) => [(x - mini.x0) * k, (z - mini.z0) * k];
+  for (const b of D.buildings) for (const f of b.fp) {
+    g.beginPath(); f.forEach(([x, z], i) => { const [u, v] = P(x, z); i ? g.lineTo(u, v) : g.moveTo(u, v); }); g.closePath();
+    g.fillStyle = b.net ? '#d5cdbb' : '#e2ded4'; g.fill(); g.strokeStyle = '#b9b09b'; g.lineWidth = dpr * .6; g.stroke();
+  }
+  g.lineCap = g.lineJoin = 'round';
+  for (const id in net.links) {
+    const l = net.links[id], line = () => { g.beginPath(); l.pts.forEach((p, i) => { const [u, v] = P(p.x, p.z); i ? g.lineTo(u, v) : g.moveTo(u, v); }); };
+    if (l.type === 'tunnel') { line(); g.strokeStyle = TX.GOLD; g.lineWidth = dpr * 5; g.stroke(); line(); g.strokeStyle = TX.GREEN; g.lineWidth = dpr * 3.4; g.stroke(); }
+    else { line(); g.strokeStyle = TX.GREEN; g.lineWidth = dpr * 4.2; g.stroke(); line(); g.strokeStyle = '#a9d6ea'; g.lineWidth = dpr * 2.2; g.stroke(); }
+  }
+  g.fillStyle = '#c8352b'; g.font = `800 ${11 * dpr}px Overpass, sans-serif`; g.textAlign = 'center';
+  g.fillText('N', L.width - 12 * dpr, 14 * dpr);
+  g.beginPath(); g.moveTo(L.width - 12 * dpr, 17 * dpr); g.lineTo(L.width - 16 * dpr, 25 * dpr); g.lineTo(L.width - 8 * dpr, 25 * dpr); g.fill();
+  mini.layer = L;
+}
+function miniDraw(now) {
+  if (now - mini.last < 66) return; mini.last = now;
+  const cv = $('mini'); if (!cv.offsetParent) return;
+  if (!mini.layer || cv.width !== Math.round(cv.getBoundingClientRect().width * mini.dpr)) miniSetup();
+  if (!mini.layer) return;
+  const g = cv.getContext('2d'), k = mini.k, dpr = mini.dpr, P = (x, z) => [(x - mini.x0) * k, (z - mini.z0) * k];
+  g.drawImage(mini.layer, 0, 0);
+  if (routeWalk.length) {
+    const pts = walkPoints(net, routeWalk); g.beginPath(); pts.forEach((p, i) => { const [u, v] = P(p.x, p.z); i ? g.lineTo(u, v) : g.moveTo(u, v); });
+    g.strokeStyle = TX.GOLD; g.lineWidth = dpr * 2.6; g.setLineDash([dpr * 4, dpr * 3]); g.stroke(); g.setLineDash([]);
+  }
+  // where you are (Inside view or live location) and which way you face
+  let me2 = null, head = null;
+  if (mode === 'inside' && fp.pos) { me2 = pointAt(net, fp.pos); head = fpDir(); }
+  else if (tracker?.point()) { me2 = tracker.point(); if (tracker.heading != null) head = headingToDir(tracker.heading); }
+  if (mode !== 'inside') {      // what the main view is looking at: a wedge from the camera toward its target
+    const t = controls.target, [u, v] = P(t.x, t.z);
+    const view = new THREE.Vector3().subVectors(t, camera.position).setY(0); if (view.lengthSq() < 1e-6) view.set(0, 0, -1); view.normalize();
+    const r = THREE.MathUtils.clamp(camera.position.distanceTo(t) * .35 * k, 10 * dpr, 34 * dpr), a = Math.atan2(view.z, view.x);
+    g.beginPath(); g.moveTo(u - view.x * r * .5, v - view.z * r * .5); g.arc(u - view.x * r * .5, v - view.z * r * .5, r, a - .45, a + .45); g.closePath();
+    g.fillStyle = 'rgba(16,32,26,.18)'; g.fill(); g.strokeStyle = 'rgba(16,32,26,.65)'; g.lineWidth = dpr; g.stroke();
+  }
+  if (me2) {
+    const [u, v] = P(me2.x, me2.z);
+    if (head) { const a = Math.atan2(head.z, head.x); g.beginPath(); g.moveTo(u, v); g.arc(u, v, 16 * dpr, a - .5, a + .5); g.closePath(); g.fillStyle = 'rgba(26,115,232,.35)'; g.fill(); }
+    g.beginPath(); g.arc(u, v, 5.5 * dpr, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill();
+    g.beginPath(); g.arc(u, v, 4 * dpr, 0, Math.PI * 2); g.fillStyle = '#1a73e8'; g.fill();
+  }
+  $('miniCap').textContent = mode === 'inside' && fp.pos ? whereText(fp.pos) : tracker?.pos ? 'You: ' + whereText(tracker.pos) : 'Click the map to go there';
+}
+function miniClick(e) {
+  const cv = $('mini'), r = cv.getBoundingClientRect();
+  const x = (e.clientX - r.left) * mini.dpr / mini.k + mini.x0, z = (e.clientY - r.top) * mini.dpr / mini.k + mini.z0;
+  if (mode === 'inside') {
+    const s = snap(net, x, z); stopAnim(); follow = false; syncFollow(); placeFP({ edge: s.edge, t: s.t, sgn: 1 });
+  } else { follow = false; syncFollow(); focusOn(new THREE.Vector3(x, 0, z), Math.min(260, camera.position.distanceTo(controls.target))); }
+}
+function zoomBy(f) {
+  if (mode === 'inside') return;
+  const off = camera.position.clone().sub(controls.target), d = THREE.MathUtils.clamp(off.length() * f, controls.minDistance, controls.maxDistance);
+  flyTo(controls.target.clone().addScaledVector(off.normalize(), d), controls.target.clone(), 350);
+}
+function northUp() {
+  if (mode === 'inside') return;
+  const off = camera.position.clone().sub(controls.target), d = off.length(), polar = Math.max(.001, Math.acos(THREE.MathUtils.clamp(off.y / d, -1, 1)));
+  flyTo(controls.target.clone().add(new THREE.Vector3(0, Math.cos(polar) * d, Math.sin(polar) * d)), controls.target.clone(), 500);
+}
 const keys = {};
 function whereText(pos) {
   const e = net.edges[pos.edge], p = pointAt(net, pos);
@@ -284,31 +406,83 @@ function showRoute(w, msg) {
     <div class="figs"><div><b>${Math.round(total / 10) * 10} m</b>straight-line estimate</div><div><b>${Math.max(1, Math.round(total / 80))} min</b>at a steady walk</div><div><b>${count('tunnel')} + ${count('skywalk')}</b>tunnels + skywalks</div></div>
     <ol class="steps">${st.map(s => {
       const lk = s.linkId ? net.links[s.linkId] : null, t = lk?.t;
-      return `<li><i class="dot t-${s.type}"></i><div><button type="button" class="link" data-k="${lk ? 'l' : 'b'}" data-id="${esc(lk ? s.linkId : s.bid)}">${esc(s.name)}</button><small>${esc(TYPE[s.type] || '')} · ${Math.max(1, Math.round(s.len))} m${t != null ? ` · <a href="${D.meta.video}?t=${t}" target="_blank" rel="noopener">video ${mmss(t)}</a>` : ''}</small></div></li>`;
+      return `<li><i class="dot t-${s.type}"></i><div><button type="button" class="link" data-k="${lk ? 'l' : 'b'}" data-id="${esc(lk ? s.linkId : s.bid)}">${esc(s.name)}</button><small>${esc(TYPE[s.type] || '')} · ${Math.max(1, Math.round(s.len))} m${t != null ? ` · <a href="${D.meta.video}?t=${t}" target="_blank" rel="noopener">video ${mmss(t)}</a>` : ''}</small></div><button type="button" class="go" data-step="${st.indexOf(s)}" aria-label="Walk from ${esc(s.name)}" title="Walk from here"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg></button></li>`;
     }).join('')}</ol>`;
   box.querySelectorAll('button.link').forEach(b => b.addEventListener('click', () => b.dataset.id && select(b.dataset.k, b.dataset.id, true)));
+  box.querySelectorAll('button.go').forEach(b => b.addEventListener('click', () => { const k = +b.dataset.step; if (anim) jumpStep(k); else startAnim(k); if (coarse) openSheet(false); }));
 }
 
-/* ---------------- route animation ---------------- */
-function startAnim() {
+/* ---------------- route animation (walkthrough) ---------------- */
+const stepKey = e => e.kind === 'link' ? 'l:' + e.linkId : e.kind + ':' + e.bid + ':' + e.name;
+function stepLabel(e, up) {
+  if (e.kind === 'link') { const l = net.links[e.linkId]; return { name: l.name, kind: l.type }; }
+  if (e.kind === 'stairs') return { name: `${e.name}, ${up ? 'up' : 'down'}`, kind: 'stairs' };
+  return { name: e.name, kind: 'inside' };
+}
+function startAnim(fromStep = 0) {
   if (!routeWalk.length) computeRoute();
   if (!routeWalk.length) return;
-  const pts = walkPoints(net, routeWalk), names = routeWalk.map(w => w.e.kind === 'link' ? net.links[w.e.linkId].name : w.e.name);
-  const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
-  anim = { pts, names, cum, d: 0, last: performance.now(), speed: mode === 'inside' ? 6 : 38 };
-  tween = null; follow = false; controls.enabled = false; $('hud').hidden = false; syncFollow();
+  const pts = walkPoints(net, routeWalk), cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
+  // group edges into steps the way the route list does
+  const st = [];
+  routeWalk.forEach((w, i) => {
+    const k = stepKey(w.e), last = st[st.length - 1];
+    if (last && last.key === k) { last.end = cum[i + 1]; last.i1 = i; return; }
+    const lb = stepLabel(w.e, net.nodes[w.to].y > net.nodes[w.from].y + .05);
+    st.push({ key: k, ...lb, start: cum[i], end: cum[i + 1], i0: i, i1: i, level: lb.kind === 'ramp' ? 'Ramp between levels' : levelName(net.nodes[w.to].y) });
+  });
+  st.forEach((s, k) => { s.instr = k ? instruction(st[k - 1], s, pts, st[k + 1]) : { text: 'Start', turn: 0 }; });
+  anim = { pts, cum, steps: st, d: st[Math.min(fromStep, st.length - 1)].start, last: performance.now(), base: mode === 'inside' ? 1.6 : 38,
+    mult: +$('hudSpeed').value || 1, paused: false, step: -1 };
+  $('hudJump').innerHTML = st.map((s, k) => `<option value="${k}">${k + 1}. ${esc(s.name)}</option>`).join('');
+  setPlayIcon(false);
+  if (fromStep) jumpStep(fromStep); else if (mode === 'inside') { const p = posAt(anim.d); fp.yaw = Math.atan2(-p.dir.x, -p.dir.z); }
+  tween = null; follow = false; controls.enabled = false; $('hud').hidden = false; document.body.classList.add('walking'); syncFollow();
 }
-function stopAnim() { if (!anim) return; anim = null; controls.enabled = mode !== 'inside'; $('hud').hidden = true; }
+function instruction(prev, s, pts, after) {
+  const a = pts[prev.i1], b = pts[prev.i1 + 1], c = pts[s.i0 + 1];
+  const d0 = new THREE.Vector3(b.x - a.x, 0, b.z - a.z), d1 = new THREE.Vector3(c.x - b.x, 0, c.z - b.z);
+  let turn = 0;
+  if (d0.lengthSq() > .01 && d1.lengthSq() > .01) { d0.normalize(); d1.normalize(); turn = Math.atan2(d0.x * d1.z - d0.z * d1.x, d0.dot(d1)) * 180 / Math.PI; }
+  const dirWord = Math.abs(turn) < 25 ? 'Continue' : Math.abs(turn) > 140 ? 'Turn around' : turn > 0 ? (Math.abs(turn) < 60 ? 'Bear right' : 'Turn right') : (Math.abs(turn) < 60 ? 'Bear left' : 'Turn left');
+  let text;
+  if (s.kind === 'stairs') {
+    const m = s.name.match(/^Stairs in (.*), (up|down)$/), ud = m ? m[2] : '', bld = m ? m[1] : '';
+    const lead = dirWord === 'Continue' ? 'Take' : dirWord + ' and take';
+    text = prev.kind === 'inside' && after ? `${lead} the stairs ${ud} to the ${after.name}` : `${lead} the stairs ${ud} into ${bld}`;
+  }
+  else if (s.kind === 'inside') text = `${dirWord} through ${s.name}`;
+  else text = `${dirWord} into the ${s.name}`;
+  return { text, turn: s.kind === 'stairs' ? 0 : turn, stairs: s.kind === 'stairs' };
+}
+function setPlayIcon(paused) {
+  $('hudPlayIco').setAttribute('d', paused ? 'M7 5l12 7-12 7z' : 'M6 5h4v14H6zm8 0h4v14h-4z');
+  $('hudPlay').setAttribute('aria-label', paused ? 'Play' : 'Pause'); $('hudPlay').title = paused ? 'Play' : 'Pause';
+}
+function jumpStep(k) {
+  if (!anim) return;
+  k = Math.max(0, Math.min(anim.steps.length - 1, k));
+  anim.d = anim.steps[k].start + .01; anim.step = -1;
+  if (mode === 'inside') { const p = posAt(anim.d); fp.yaw = Math.atan2(-p.dir.x, -p.dir.z); }
+}
+function stopAnim() { if (!anim) return; anim = null; controls.enabled = mode !== 'inside'; $('hud').hidden = true; document.body.classList.remove('walking'); }
+function posAt(d) {
+  const a = anim; let i = 1; while (i < a.cum.length - 1 && a.cum[i] < d) i++;
+  const p0 = a.pts[i - 1], p1 = a.pts[i], f = (d - a.cum[i - 1]) / ((a.cum[i] - a.cum[i - 1]) || 1);
+  const p = p0.clone().lerp(p1, Math.min(1, Math.max(0, f)));
+  const dir = new THREE.Vector3(p1.x - p0.x, 0, p1.z - p0.z), run = dir.length(); if (dir.lengthSq() < 1e-4) dir.copy(fpDir()); dir.normalize();
+  return { p, dir, i, slope: run > .01 ? Math.atan2(p1.y - p0.y, run) : 0 };
+}
 function animTick(now) {
   const a = anim, dt = Math.min((now - a.last) / 1000, .1); a.last = now;
-  a.d = Math.min(a.d + a.speed * dt * (reduced ? 4 : 1), a.cum[a.cum.length - 1]);
-  let i = 1; while (i < a.cum.length - 1 && a.cum[i] < a.d) i++;
-  const p0 = a.pts[i - 1], p1 = a.pts[i], f = (a.d - a.cum[i - 1]) / ((a.cum[i] - a.cum[i - 1]) || 1);
-  const p = p0.clone().lerp(p1, Math.min(1, Math.max(0, f)));
-  const dir = new THREE.Vector3(p1.x - p0.x, 0, p1.z - p0.z); if (dir.lengthSq() < 1e-4) dir.copy(fpDir()); dir.normalize();
+  const total = a.cum[a.cum.length - 1];
+  if (!a.paused) a.d = Math.min(a.d + a.base * a.mult * dt * (reduced ? 2 : 1), total);
+  const { p, dir, slope } = posAt(a.d);
   if (mode === 'inside') {
     const want = Math.atan2(-dir.x, -dir.z), dy = ((want - fp.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
     fp.yaw += dy * Math.min(1, dt * 4);
+    fp.pitch += ((Math.abs(slope) > .1 ? slope * .75 : -.05) - fp.pitch) * Math.min(1, dt * 3);   // look along the stairs
     camera.position.set(p.x, p.y + 1.65, p.z); camera.rotation.set(fp.pitch, fp.yaw, 0, 'YXZ');
     const s = snap(net, p.x, p.z, fp.pos?.edge ?? -1, p.y); fp.pos = { edge: s.edge, t: s.t, sgn: 1 };
   } else {
@@ -316,9 +490,21 @@ function animTick(now) {
     const want = p.clone().addScaledVector(dir, -back).setY(p.y + h), k = reduced ? 1 : 1 - Math.pow(.03, dt);
     camera.position.lerp(want, k); controls.target.lerp(p.clone().addScaledVector(dir, 10), k); camera.lookAt(controls.target);
   }
-  $('hudTxt').textContent = a.names[Math.min(i - 1, a.names.length - 1)];
-  $('hudBar').style.width = (100 * a.d / a.cum[a.cum.length - 1]).toFixed(1) + '%';
-  if (a.d >= a.cum[a.cum.length - 1]) stopAnim();
+  // HUD: where you are, what comes next and how far
+  let k = a.steps.findIndex(s => a.d < s.end - 1e-3); if (k < 0) k = a.steps.length - 1;
+  const s = a.steps[k], nx = a.steps[k + 1];
+  if (k !== a.step) {
+    a.step = k; $('hudJump').value = String(k);
+    $('hudStep').textContent = `Step ${k + 1} of ${a.steps.length} · ${s.level}`;
+    $('hudTxt').textContent = s.name;
+  }
+  const left = Math.max(0, Math.round(s.end - a.d));
+  $('hudNext').textContent = nx ? `In ${left} m: ${nx.instr.text}` : `Arriving in ${left} m`;
+  const turn = nx && left < 25 ? nx.instr.turn : 0;
+  $('hudArrow').style.transform = `rotate(${Math.round(turn)}deg)`;
+  $('hudBar').style.width = (100 * a.d / total).toFixed(1) + '%';
+  $('where').textContent = `${s.name} · ${s.level}`;
+  if (a.d >= total && !a.paused) { a.paused = true; setPlayIcon(true); $('hudNext').textContent = 'You have arrived.'; }
 }
 
 /* ---------------- selection ---------------- */
@@ -510,7 +696,10 @@ function frame(now) {
     me.dot.visible = !!tracker.point() && mode !== 'inside'; me.acc.visible = me.acc.visible && mode !== 'inside';
     if (me.dot.visible) me.dot.scale.setScalar(Math.max(1, camera.position.distanceTo(me.dot.position) / 110));
   }
-  renderer.render(scene, camera); placeLabels();
+  ghostNear();
+  ground.visible = mode !== 'inside' || camera.position.y - 1.65 > .5;   // underground and indoors the satellite ground would cover stairwells
+  renderer.render(scene, camera); placeLabels(); miniDraw(now);
+  if (mode !== 'inside') { const az = Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z); $('northIco').style.transform = `rotate(${(-az * 180 / Math.PI).toFixed(1)}deg)`; }
   requestAnimationFrame(frame);
 }
 
@@ -528,6 +717,13 @@ function ui() {
   $('walk').addEventListener('click', () => { computeRoute(); startAnim(); if (coarse) openSheet(false); });
   $('tour').addEventListener('click', () => { tourRoute(); startAnim(); if (coarse) openSheet(false); });
   $('hudStop').addEventListener('click', stopAnim);
+  $('hudPlay').addEventListener('click', () => { if (!anim) return; if (anim.d >= anim.cum[anim.cum.length - 1]) jumpStep(0); anim.paused = !anim.paused; setPlayIcon(anim.paused); });
+  $('hudPrev').addEventListener('click', () => { if (!anim) return; const k = anim.steps.findIndex(s => anim.d < s.end - 1e-3); const cur = k < 0 ? anim.steps.length - 1 : k;
+    jumpStep(anim.d - anim.steps[cur].start > 8 ? cur : cur - 1); });
+  $('hudFwd').addEventListener('click', () => { if (!anim) return; const k = anim.steps.findIndex(s => anim.d < s.end - 1e-3); jumpStep((k < 0 ? anim.steps.length : k) + 1); });
+  $('hudSpeed').addEventListener('change', e => { if (anim) anim.mult = +e.target.value; keep('speed', +e.target.value); });
+  $('hudSpeed').value = String(pref('speed', 1));
+  $('hudJump').addEventListener('change', e => jumpStep(+e.target.value));
   document.querySelectorAll('#modes button').forEach(b => b.addEventListener('click', () => { stopAnim(); setMode(b.dataset.m); }));
   $('xray').addEventListener('change', e => { xray = e.target.checked; keep('xray2', xray); applyXray(); });
   $('labs').checked = showLabels; $('labs').addEventListener('change', e => { showLabels = e.target.checked; keep('labels', showLabels); });
@@ -539,6 +735,10 @@ function ui() {
   const sl = $('stepLen'); sl.value = ensureTracker().stepLen; $('stepOut').textContent = `${(+sl.value).toFixed(2)} m`;
   sl.addEventListener('input', () => { tracker.setStepLen(+sl.value); $('stepOut').textContent = `${(+sl.value).toFixed(2)} m`; });
   $('sheetBtn').addEventListener('click', () => openSheet(!document.body.classList.contains('open')));
+  $('mini').addEventListener('click', miniClick);
+  $('zIn').addEventListener('click', () => zoomBy(.6)); $('zOut').addEventListener('click', () => zoomBy(1.6));
+  $('north').addEventListener('click', northUp); $('campus').addEventListener('click', () => { stopAnim(); follow = false; syncFollow(); if (mode === 'inside') setMode('3d'); else overview(); });
+  addEventListener('resize', () => { mini.layer = null; });
   gestures();
 }
 

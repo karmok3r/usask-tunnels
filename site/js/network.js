@@ -2,7 +2,7 @@
 // Used for routing, for snapping a phone location onto a corridor and for step-by-step tracking.
 import * as THREE from 'three';
 
-export const STEP_RISE = .17, STEP_RUN = .29;
+export const STEP_RISE = .17, STEP_RUN = .29, HALL_W = 3, RS = 2.4;  // RS: landing room radius
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const xzDist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -88,15 +88,49 @@ export function buildNetwork(D) {
         w: Math.min(l.w, 2.6), owner, linkId: id, top: up ? g.clone() : end.clone() });
       const gi = node(g);
       edge(k ? l.nodes[n - 1] : l.nodes[0], gi, { kind: 'stairs', bid: owner, via: id, name: `Stairs in ${short(B[owner].name)}` });
-      edge(gi, centre[owner], { kind: 'inside', bid: owner, via: id, name: short(B[owner].name) });
+      const st = stairs[stairs.length - 1]; st.g = g.clone(); st.d = d.clone(); st.gi = gi; st.end = end.clone(); st.endDir = d.clone();
     }
   }
-  // 5. buildings that join each other
-  for (const [a, b] of D.conjoined) if (centre[a] != null && centre[b] != null)
+  // 5. ground-floor interiors: a landing room at the top of every stair, a hallway, and a lobby inside the building
+  const rooms = [], halls = [], lobby = {};
+  const inside = (a, b, bid, via, name) => edge(a, b, { kind: 'inside', bid, via, name });
+  const obst = [];                                   // things a ground-floor room must not overlap: stair flights and the ramp
+  for (const st of stairs) { st.c = st.g.clone().addScaledVector(st.d, RS); obst.push([st.end, st.g, st.w / 2 + .3]); }
+  for (const id of ids) if (L[id].type === 'ramp') for (let i = 1; i < L[id].pts.length; i++) obst.push([L[id].pts[i - 1], L[id].pts[i], L[id].w / 2 + .3]);
+  const segD = (p, a, b) => projXZ(p, a, b).d;
+  for (const id in centre) {
+    const b = B[id], mine = stairs.filter(st => st.owner === id), c0 = V(b.c[0], 0, b.c[1]);
+    const clear = p => Math.min(...obst.map(([a, q, hw]) => segD(p, a, q) - hw), ...mine.map(st => xzDist(p, st.c) - RS - 3), 99);
+    let best = null;
+    for (let dx = -30; dx <= 30; dx += 1.5) for (let dz = -30; dz <= 30; dz += 1.5) {
+      const p = V(c0.x + dx, 0, c0.z + dz);
+      if (!b.fp.some(f => inPoly(p.x, p.z, f))) continue;
+      const cl = clear(p), d = Math.hypot(dx, dz), score = cl >= 3.5 ? d : 1000 - cl;
+      if (!best || score < best.score) best = { p, cl, score };
+    }
+    const p = best ? best.p : c0, r = Math.max(2.4, Math.min(6, (best ? best.cl : 3) - .3));
+    nodes[centre[id]].copy(p);
+    lobby[id] = rooms.push({ p: p.clone(), r, bid: id, lobby: true, open: [] }) - 1;
+  }
+  for (const st of stairs) {
+    st.open = { dir: st.d.clone().negate(), hw: st.w / 2 + .05 };
+    const ri = rooms.push({ p: st.c, r: RS, bid: st.owner, open: [st.open] }) - 1, ci = node(st.c);
+    inside(st.gi, ci, st.owner, st.linkId, short(B[st.owner].name));
+    inside(ci, centre[st.owner], st.owner, st.linkId, short(B[st.owner].name));
+    halls.push([ri, lobby[st.owner]]);
+  }
+  // 6. buildings that join each other
+  for (const [a, b] of D.conjoined) if (centre[a] != null && centre[b] != null) {
     edge(centre[a], centre[b], { kind: 'inside', bid: b, name: `${short(B[a].name)} into ${short(B[b].name)}` });
+    halls.push([lobby[a], lobby[b]]);
+  }
+  for (const [a, b] of halls) {      // hallway openings in both rooms
+    const A = rooms[a], Bq = rooms[b], u = V(Bq.p.x - A.p.x, 0, Bq.p.z - A.p.z).normalize();
+    A.open.push({ dir: u.clone(), hw: HALL_W / 2 }); Bq.open.push({ dir: u.clone().negate(), hw: HALL_W / 2 });
+  }
 
   const centreOf = Object.fromEntries(Object.entries(centre).map(([k, v]) => [v, k]));
-  return { nodes, edges, adj, centre, centreOf, stairs, links: L, B };
+  return { nodes, edges, adj, centre, centreOf, stairs, rooms, halls, links: L, B };
 }
 
 export const short = n => n.replace(/ \(.*\)/, '');
