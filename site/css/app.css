@@ -16,10 +16,33 @@ button,select,input{font:inherit;color:inherit}
 .lab:hover{text-decoration:underline}
 .lab.sel{background:var(--green);color:#fff;text-shadow:none;box-shadow:0 1px 4px rgba(0,0,0,.3)}
 #tip{position:absolute;pointer-events:none;font:600 13px/1.2 Overpass,sans-serif;background:#10201a;color:#fff;padding:5px 8px;border-radius:4px;white-space:nowrap}
-#loading{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font-size:17px;font-weight:600;color:#fff;background:var(--green);overflow:hidden;z-index:30}
-#loading::before{content:"";position:absolute;right:-12%;bottom:-18%;width:min(70vw,620px);aspect-ratio:433/382;background:var(--gold);-webkit-mask:url(../icons/sheaf.svg) center/contain no-repeat;mask:url(../icons/sheaf.svg) center/contain no-repeat;opacity:.9}
-#loading img{position:relative;width:200px;height:auto}#loading p{position:relative;margin:0;opacity:.9}
-#loading[hidden]{display:none}
+/* loading screen: the sheaf draws itself stalk by stalk, fills, then the wordmark wipes in */
+#loading{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px;background:var(--green);color:#fff;transition:opacity .5s ease,visibility .5s}
+#loading.out{opacity:0;visibility:hidden}
+#loading.out .ld-mark{transform:scale(1.03);transition:transform .5s ease}
+.ld-mark{display:flex;flex-direction:column;align-items:center;gap:22px}
+.ld-sheaf{width:150px;height:auto;overflow:visible;animation:ld-settle 1.2s cubic-bezier(.2,.7,.2,1) both}
+.ld-sheaf path{fill:var(--gold);fill-opacity:0;stroke:var(--gold);stroke-width:4;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;
+  animation:ld-draw .85s cubic-bezier(.55,.1,.3,1) calc(var(--i) * 70ms) forwards,ld-fill .45s ease calc(700ms + var(--i) * 45ms) forwards}
+.ld-type{clip-path:inset(0 100% 0 0);animation:ld-wipe .75s cubic-bezier(.65,0,.25,1) 1.15s forwards}
+.ld-type img{display:block;width:220px;height:auto;animation:ld-rise .75s cubic-bezier(.2,.7,.2,1) 1.15s both}
+.ld-msg{margin:0;display:flex;flex-direction:column;align-items:center;gap:12px;font-size:15px;font-weight:600;color:rgba(255,255,255,.85);opacity:0;animation:ld-fade .4s ease 1.75s forwards}
+.ld-bar{position:relative;display:block;width:140px;height:3px;border-radius:2px;background:rgba(255,255,255,.18);overflow:hidden}
+.ld-bar::after{content:"";position:absolute;top:0;bottom:0;width:40%;border-radius:2px;background:var(--gold);animation:ld-slide 1.1s ease-in-out infinite}
+@keyframes ld-draw{to{stroke-dashoffset:0}}
+@keyframes ld-fill{to{fill-opacity:1;stroke-width:0}}
+@keyframes ld-settle{from{transform:translateY(16px) scale(.9)}to{transform:none}}
+@keyframes ld-wipe{to{clip-path:inset(0 0 0 0)}}
+@keyframes ld-rise{from{transform:translateY(8px)}to{transform:none}}
+@keyframes ld-fade{to{opacity:1}}
+@keyframes ld-slide{from{left:-40%}to{left:100%}}
+@media (prefers-reduced-motion:reduce){
+  .ld-sheaf,.ld-sheaf path,.ld-type,.ld-type img,.ld-msg{animation:none}
+  .ld-sheaf path{fill-opacity:1;stroke-width:0}.ld-type{clip-path:none}.ld-msg{opacity:1}
+  .ld-bar::after{animation:none;left:30%}
+  #loading,#loading.out .ld-mark{transition:none}
+}
+@media (max-width:520px){.ld-sheaf{width:124px}.ld-type img{width:190px}}
 
 #top{position:absolute;top:calc(10px + var(--safe-t));left:10px;right:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;pointer-events:none}
 #top>*{pointer-events:auto}

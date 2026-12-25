@@ -33,7 +33,9 @@ async function boot() {
   net = buildNetwork(D);
   build();
   ui();
-  $('loading').remove();
+  // let the logo finish revealing (about 1.9 s from page start), then fade the loading screen away
+  const ld = $('loading'), wait = reduced ? 0 : Math.max(0, 1900 - performance.now());
+  setTimeout(() => { ld.classList.add('out'); ld.addEventListener('transitionend', () => ld.remove(), { once: true }); setTimeout(() => ld.remove(), 900); }, wait);
   requestAnimationFrame(frame);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   // URL options: ?mode=map|3d|inside  ?view=<corridor id> (open that corridor)  ?sim (simulate the tour walk)
@@ -800,4 +802,4 @@ function ui() {
   gestures();
 }
 
-boot().catch(err => { console.error(err); $('loading').textContent = 'The campus model could not load: ' + err.message; });
+boot().catch(err => { console.error(err); const m = $('loadMsg'); if (m) m.textContent = 'The campus model could not load: ' + err.message; document.querySelector('.ld-bar')?.remove(); });
