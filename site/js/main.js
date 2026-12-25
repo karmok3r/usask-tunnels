@@ -42,6 +42,11 @@ async function boot() {
   else if (['map', '3d', 'inside'].includes(q.get('mode'))) setMode(q.get('mode'), true);
   if (q.has('sim')) simulateTour();
   if (q.has('walk')) startAnim(+q.get('walk') || 0);
+  if (q.has('room')) {   // ?room=<building id>[&yaw=deg]: stand in that building's lobby
+    const rm = net.rooms.find(r => r.lobby && r.bid === q.get('room'));
+    if (rm) { const sp = snap(net, rm.p.x, rm.p.z, -1, rm.p.y); follow = false; syncFollow(); placeFP({ edge: sp.edge, t: sp.t, sgn: 1 }); setMode('inside');
+      fp.yaw = +(q.get('yaw') || 0) * Math.PI / 180; }
+  }
   if (q.has('debug')) { xray = true; applyXray(); me.dbg = true; corr.interior.visible = true; const f = B[q.get('debug')]; if (f) { const p = f.pos.clone(); camera.position.set(p.x + 1, +q.get('h') || 90, p.z + 1); controls.target.copy(p); controls.update(); tween = null; } }   // ?walk=<step> starts the walkthrough at that step
 }
 
@@ -90,7 +95,7 @@ function build() {
   for (const b of D.ctx) {
     const g = prism(b.fp, 0, b.h), mats2 = [me.ctxRoof.clone(), me.ctxMat.clone()], m = new THREE.Mesh(g, mats2);
     m.castShadow = m.receiveShadow = true; m.renderOrder = 1; outline(m, g); me.ctx.add(m);
-    me.ghostable.push({ fps: [b.fp], mats: mats2, ctx: true });
+    me.ghostable.push({ fps: [b.fp], mats: mats2, ctx: true, obj: m });
   }
   scene.add(me.ctx);
   for (const b of D.buildings) {
@@ -106,7 +111,7 @@ function build() {
     }
     scene.add(grp);
     B[b.id] = { ...b, h, wall, roofM, pos: new THREE.Vector3(b.c[0], 0, b.c[1]) };
-    me.ghostable.push({ fps: b.fp, mats: [wall, roofM], id: b.id });
+    me.ghostable.push({ fps: b.fp, mats: [wall, roofM], id: b.id, obj: grp });
     const el = document.createElement('button'); el.type = 'button'; el.className = b.net ? 'lab' : 'lab off'; el.textContent = short(b.name);
     el.addEventListener('click', () => select('b', b.id, true));
     $('labels').appendChild(el); labels.push({ el, id: b.id, net: !!b.net, p: new THREE.Vector3(b.c[0], h + 3, b.c[1]) });
@@ -263,15 +268,18 @@ function fpDist(fps, x, z) {
   return d;
 }
 function ghostNear() {
-  const want = new Set();
+  const want = new Set(), hide = new Set();
   if (mode === 'inside' && fp.pos) {
     const p = pointAt(net, fp.pos), f = fpDir();
-    // anything within 35 m, or within 60 m straight ahead, is see-through
+    // anything within 35 m, or within 60 m straight ahead, is see-through; the building you stand in is hidden,
+    // so its shell and outline don't cut through the rooms drawn inside it
     me.ghostable.forEach((g, i) => {
       const d = fpDist(g.fps, p.x, p.z);
+      if (d === 0) hide.add(i);
       if (d < 35 || fpDist(g.fps, p.x + f.x * 30, p.z + f.z * 30) < 30) want.add(i);
     });
   }
+  me.ghostable.forEach((g, i) => { if (g.obj) g.obj.visible = !hide.has(i); });
   const xr = xray && mode !== 'inside';
   for (const i of new Set([...ghosted, ...want])) {
     const on = want.has(i); if (on === ghosted.has(i)) continue;

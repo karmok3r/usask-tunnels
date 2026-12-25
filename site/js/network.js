@@ -2,6 +2,7 @@
 // Used for routing, for snapping a phone location onto a corridor and for step-by-step tracking.
 import * as THREE from 'three';
 
+export const BIG_LOBBY = new Set(['place_riel', 'geology', 'physics', 'thorvaldson', 'pmb']);
 export const STEP_RISE = .17, STEP_RUN = .29, HALL_W = 3, RS = 2.4;  // RS: landing room radius
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -100,15 +101,17 @@ export function buildNetwork(D) {
   const segD = (p, a, b) => projXZ(p, a, b).d;
   for (const id in centre) {
     const b = B[id], mine = stairs.filter(st => st.owner === id), c0 = V(b.c[0], 0, b.c[1]);
+    // buildings whose real ground floor is a large open space (concourse, atrium) get a bigger lobby when there is room
+    const big = BIG_LOBBY.has(id), want = big ? 8.3 : 3.5, cap = big ? 9 : 6;
     const clear = p => Math.min(...obst.map(([a, q, hw]) => segD(p, a, q) - hw), ...mine.map(st => xzDist(p, st.c) - RS - 3), 99);
     let best = null;
     for (let dx = -30; dx <= 30; dx += 1.5) for (let dz = -30; dz <= 30; dz += 1.5) {
       const p = V(c0.x + dx, 0, c0.z + dz);
       if (!b.fp.some(f => inPoly(p.x, p.z, f))) continue;
-      const cl = clear(p), d = Math.hypot(dx, dz), score = cl >= 3.5 ? d : 1000 - cl;
+      const cl = clear(p), d = Math.hypot(dx, dz), score = cl >= want ? d : 1000 - cl;
       if (!best || score < best.score) best = { p, cl, score };
     }
-    const p = best ? best.p : c0, r = Math.max(2.4, Math.min(6, (best ? best.cl : 3) - .3));
+    const p = best ? best.p : c0, r = Math.max(2.4, Math.min(cap, (best ? best.cl : 3) - .3));
     nodes[centre[id]].copy(p);
     lobby[id] = rooms.push({ p: p.clone(), r, bid: id, lobby: true, open: [] }) - 1;
   }

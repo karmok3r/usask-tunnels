@@ -150,3 +150,138 @@ export function sign(text, sub = '') {
   if (sub) { g.font = '600 52px Overpass, Arial, sans-serif'; g.globalAlpha = .85; g.fillText(sub, 58, 178); g.globalAlpha = 1; }
   return tex(c, false);
 }
+
+/* ---------- building interiors (looks taken from the USask tour video, drawn from scratch) ---------- */
+
+/** Interior floor, one texture = 2 m x 2 m.
+ *  riel: large cream tiles (Place Riel concourse) · grid: charcoal tiles, pale grout (Thorvaldson)
+ *  terracotta: red quarry tile (older Geology/Physics corridor) · diag: taupe tiles laid on the diagonal (Peter MacKinnon)
+ *  lino: brown sheet floor (residences) · terrazzo: light terrazzo */
+export function ifloor(kind) {
+  const S = 512, [c, g] = canvas(S, S);
+  const grid = (n, base, vary, grout, gw) => {
+    const s = S / n;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      const v = vary(); g.fillStyle = `rgb(${base[0] + v},${base[1] + v},${base[2] + v})`; g.fillRect(i * s, j * s, s, s);
+    }
+    g.strokeStyle = grout; g.lineWidth = gw;
+    for (let i = 0; i <= n; i++) { g.beginPath(); g.moveTo(i * s, 0); g.lineTo(i * s, S); g.moveTo(0, i * s); g.lineTo(S, i * s); g.stroke(); }
+  };
+  if (kind === 'riel') { grid(4, [226, 216, 196], () => Math.floor(rnd() * 10 - 5), '#cfc4ad', 2); speckle(g, S, S, 700, ['#d8cdb6', '#ece4d2'], 1); }
+  else if (kind === 'grid') { grid(8, [62, 66, 70], () => Math.floor(rnd() * 12 - 6), '#cfd0ca', 4); }
+  else if (kind === 'terracotta') { grid(8, [150, 72, 52], () => Math.floor(rnd() * 22 - 11), '#8d8a82', 3); speckle(g, S, S, 500, ['#7d3a28', '#b0654c'], 1.2); }
+  else if (kind === 'lino') {
+    g.fillStyle = '#86542f'; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 160; i++) { g.fillStyle = rnd() < .5 ? 'rgba(60,32,14,.10)' : 'rgba(190,130,80,.10)'; g.fillRect(0, rnd() * S, S, 1 + rnd() * 3); }
+  } else if (kind === 'diag') {
+    g.fillStyle = '#9a8a77'; g.fillRect(0, 0, S, S);
+    g.save(); g.translate(S / 2, S / 2); g.rotate(Math.PI / 4);
+    const s = S / 2 / Math.SQRT2;            // 0.71 m tiles turned 45°
+    for (let i = -4; i < 4; i++) for (let j = -4; j < 4; j++) {
+      const v = Math.floor(rnd() * 26 - 13), dark = (i + j) & 1;
+      g.fillStyle = dark ? `rgb(${120 + v},${104 + v},${88 + v})` : `rgb(${158 + v},${142 + v},${124 + v})`;
+      g.fillRect(i * s, j * s, s, s);
+    }
+    g.strokeStyle = '#c9c0b2'; g.lineWidth = 3;
+    for (let i = -4; i <= 4; i++) { g.beginPath(); g.moveTo(i * s, -4 * s); g.lineTo(i * s, 4 * s); g.moveTo(-4 * s, i * s); g.lineTo(4 * s, i * s); g.stroke(); }
+    g.restore();
+  } else {
+    g.fillStyle = '#e4ddd0'; g.fillRect(0, 0, S, S);
+    speckle(g, S, S, 2400, ['#c9bfae', '#a39a8b', '#f2ede3', '#b7ad9a'], 2);
+  }
+  return tex(c);
+}
+
+/** Interior wall, one texture = 4 m long x 3.2 m high (canvas top = ceiling of a 3.2 m storey). */
+export function iwall(kind) {
+  const W = 1024, H = 820, px = H / 3.2, [c, g] = canvas(W, H), y = m => H - m * px, X = m => m * px;
+  const paint = (col) => { g.fillStyle = col; g.fillRect(0, 0, W, H); speckle(g, W, H, 600, ['rgba(0,0,0,.025)', 'rgba(255,255,255,.05)'], 2); };
+  const base = (col) => { g.fillStyle = col; g.fillRect(0, y(.12), W, .12 * px); };
+  if (kind === 'riel') {                       // cream paint, cream pilasters, green wayfinding band (Place Riel)
+    paint('#efe7d6');
+    for (const x of [0, 2]) { g.fillStyle = '#e2d6bd'; g.fillRect(X(x + .15), 0, X(.55), H); g.fillStyle = 'rgba(0,0,0,.06)'; g.fillRect(X(x + .7), 0, 4, H); }
+    g.fillStyle = GREEN; g.fillRect(0, y(2.7), W, .22 * px); g.fillStyle = GOLD; g.fillRect(0, y(2.74), W, .03 * px);
+    base('#8b7356');
+  } else if (kind === 'display') {             // white wall with lit glass display cases (Thorvaldson)
+    paint('#f2f1ec');
+    const x0 = X(1.1), w = X(1.8), yt = y(2.15), h = 1.3 * px;
+    g.fillStyle = '#6d5a43'; g.fillRect(x0 - 8, yt - 8, w + 16, h + 16);
+    const grd = g.createLinearGradient(0, yt, 0, yt + h); grd.addColorStop(0, '#fbf8ef'); grd.addColorStop(1, '#d9d4c6');
+    g.fillStyle = grd; g.fillRect(x0, yt, w, h);
+    g.fillStyle = '#9c8e76'; for (const k of [.45, .9]) g.fillRect(x0, yt + h * k, w, 4);
+    const cols = ['#3b6e8f', '#a2552f', '#5c7d3c', '#7d5a8c', '#c79a2e'];
+    for (let i = 0; i < 9; i++) { g.fillStyle = cols[i % 5]; const sx = x0 + 18 + (i % 3) * w / 3, sy = yt + Math.floor(i / 3) * h * .3 + 14; g.fillRect(sx, sy, w / 3 - 40, h * .22); }
+    g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.moveTo(x0, yt); g.lineTo(x0 + w * .35, yt); g.lineTo(x0 + w * .1, yt + h); g.lineTo(x0, yt + h); g.fill();
+    base('#3a3f42');
+  } else if (kind === 'stone') {               // buff limestone ashlar (Geology atrium)
+    g.fillStyle = '#cbbd9f'; g.fillRect(0, 0, W, H);
+    for (let r = 0; r * .4 < 3.3; r++) {
+      let x = -rnd() * 120;
+      while (x < W) { const w = X(.6 + rnd() * .7), v = Math.floor(rnd() * 26); g.fillStyle = `rgb(${200 + v},${186 + v},${156 + v})`; g.fillRect(x + 3, y((r + 1) * .4) + 3, w - 6, .4 * px - 6); x += w; }
+    }
+    speckle(g, W, H, 2500, ['rgba(120,100,70,.25)', 'rgba(255,250,235,.3)'], 1.5);
+    for (let i = 0; i < 260; i++) {           // Tyndall stone: grey-brown burrow mottling
+      g.fillStyle = `rgba(${110 + rnd() * 30},${96 + rnd() * 20},${72},${.06 + rnd() * .08})`;
+      g.beginPath(); g.ellipse(rnd() * W, rnd() * H, 4 + rnd() * 16, 3 + rnd() * 8, rnd() * 3, 0, 7); g.fill();
+    }
+  } else if (kind === 'mural') {               // bold yellow-and-black graphic wall (Physics); an original pattern, not a copy
+    g.fillStyle = '#f3d21a'; g.fillRect(0, 0, W, H);
+    g.strokeStyle = '#2b2b2b'; g.fillStyle = '#2b2b2b'; g.lineCap = 'round'; g.lineJoin = 'round';
+    for (let i = 0; i < 26; i++) {
+      const x = rnd() * W, yy = rnd() * H, s = 40 + rnd() * 120, t = Math.floor(rnd() * 4);
+      g.lineWidth = 10 + rnd() * 16; g.beginPath();
+      if (t === 0) { g.moveTo(x, yy); for (let k = 1; k < 6; k++) g.lineTo(x + k * s * .35, yy + (k & 1 ? -s * .4 : s * .1)); g.stroke(); }
+      else if (t === 1) { g.arc(x, yy, s * .45, 0, Math.PI * 2); g.stroke(); g.beginPath(); g.arc(x, yy, s * .14, 0, 7); g.fill(); }
+      else if (t === 2) { g.moveTo(x, yy); g.lineTo(x + s, yy - s * .6); g.lineTo(x + s * .9, yy + s * .5); g.closePath(); g.fill(); }
+      else { g.moveTo(x, yy); g.bezierCurveTo(x + s, yy - s, x + s, yy + s, x + 2 * s, yy); g.stroke(); }
+    }
+  } else if (kind === 'art') {                 // white corridor with framed abstract art (Peter MacKinnon)
+    paint('#f4f3ef');
+    const x0 = X(1.3), w = X(1.4), yt = y(2.2), h = .95 * px;
+    g.fillStyle = '#2b2622'; g.fillRect(x0 - 10, yt - 10, w + 20, h + 20);
+    const cols = ['#c8352b', '#2f5d9b', '#e8a93a', '#3f8a6b', '#7c3f8c', '#d9693a'];
+    for (let i = 0; i < 14; i++) { g.fillStyle = cols[Math.floor(rnd() * 6)]; g.globalAlpha = .85; g.fillRect(x0 + rnd() * w * .7, yt + rnd() * h * .7, w * (.15 + rnd() * .3), h * (.15 + rnd() * .3)); }
+    g.globalAlpha = 1; base('#5c5650');
+  } else if (kind === 'res') {                 // residence corridor: white paint, wood handrail, teal steel door (Voyageur Place)
+    paint('#f1f0ec');
+    const dx = X(1.5), dw = X(.95), dt = y(2.1);
+    g.fillStyle = '#cfd2cf'; g.fillRect(dx - 10, dt - 10, dw + 20, 2.1 * px + 10);
+    g.fillStyle = '#1f6f6a'; g.fillRect(dx, dt, dw, 2.1 * px);
+    g.fillStyle = '#d8e4e6'; g.fillRect(dx + dw * .3, dt + .25 * px, dw * .2, .7 * px);
+    g.fillStyle = '#b9bdbf'; g.fillRect(dx + 10, y(1.0), dw - 20, 10);
+    g.fillStyle = '#8a5a33'; g.fillRect(0, y(.92), dx - 14, .06 * px); g.fillRect(dx + dw + 14, y(.92), W, .06 * px);
+    base('#6b4a2e');
+  } else if (kind === 'old') {                 // older corridor: cream plaster, arched door, dark trim (Geology to Physics)
+    paint('#efe5cc');
+    const dx = X(1.4), dw = X(1.2), top = y(2.5), r = dw / 2;
+    g.fillStyle = '#7a5a3c'; g.beginPath(); g.moveTo(dx - 12, y(0)); g.lineTo(dx - 12, top); g.arc(dx + r, top, r + 12, Math.PI, 0); g.lineTo(dx + dw + 12, y(0)); g.fill();
+    g.fillStyle = '#4e3a28'; g.beginPath(); g.moveTo(dx, y(0)); g.lineTo(dx, top); g.arc(dx + r, top, r, Math.PI, 0); g.lineTo(dx + dw, y(0)); g.fill();
+    g.fillStyle = '#e9dfc4'; g.fillRect(dx + dw * .3, top - r * .4, dw * .4, .5 * px);
+    g.fillStyle = '#6b5a45'; g.fillRect(0, y(2.95), W, .06 * px);
+    base('#5e4630');
+  } else {                                     // plain light corridor
+    paint('#f0efe9'); base('#4a4f4c');
+  }
+  return tex(c);
+}
+
+/** Upper wall above a 3.2 m storey, one texture = 4 m x 1 m. wood: warm oak slats (Place Riel bulkhead) · paint · stone */
+export function iupper(kind) {
+  const W = 512, H = 128, [c, g] = canvas(W, H);
+  if (kind === 'wood') {
+    for (let i = 0; i < 8; i++) { const v = Math.floor(rnd() * 18); g.fillStyle = `rgb(${176 + v},${124 + v},${72 + v})`; g.fillRect(0, i * 16, W, 15); }
+    g.fillStyle = 'rgba(80,50,20,.35)'; for (let i = 0; i < 8; i++) g.fillRect(0, i * 16 + 15, W, 1);
+  } else if (kind === 'stone') {
+    g.fillStyle = '#cbbd9f'; g.fillRect(0, 0, W, H);
+    for (let r = 0; r < 3; r++) { let x = -rnd() * 60; while (x < W) { const w = 40 + rnd() * 50, v = Math.floor(rnd() * 26); g.fillStyle = `rgb(${200 + v},${186 + v},${156 + v})`; g.fillRect(x + 2, r * 43 + 2, w - 4, 39); x += w; } }
+  } else { g.fillStyle = '#efece4'; g.fillRect(0, 0, W, H); }
+  return tex(c);
+}
+
+/** Atrium skylight, one texture = 2.4 m x 2.4 m; returns [map, emissiveMap]. */
+export function skylight() {
+  const S = 256, [c, g] = canvas(S, S), [e, ge] = canvas(S, S);
+  g.fillStyle = '#dfeef6'; g.fillRect(0, 0, S, S); ge.fillStyle = '#9fb8c4'; ge.fillRect(0, 0, S, S);
+  for (const k of [g, ge]) { k.fillStyle = '#5b6468'; k.fillRect(0, 0, S, 10); k.fillRect(0, 0, 10, S); k.fillRect(S / 2 - 3, 0, 6, S); }
+  return [tex(c), tex(e)];
+}

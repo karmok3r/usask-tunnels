@@ -1,6 +1,6 @@
 // Offline cache for the app shell, so the map still opens with weak signal in the tunnels.
 // Satellite tiles are not cached here; they come from Esri on each visit (with normal browser caching).
-const CACHE = 'usask-tunnels-v5';
+const CACHE = 'usask-tunnels-v6';
 const SHELL = ['./', 'index.html', 'css/app.css', 'data.json', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/usask-crest.svg',
   'js/main.js', 'js/geo.js', 'js/textures.js', 'js/network.js', 'js/corridors.js', 'js/imagery.js', 'js/locate.js'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));

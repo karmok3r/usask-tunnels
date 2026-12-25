@@ -340,52 +340,198 @@ function gate(g, mats, add) {
 }
 
 /** Ground-floor rooms (stair landings, lobbies) and the hallways between them. Shown in the Inside view. */
+/* Interior looks per building, modelled on the USask tour video (layouts stay schematic: round lobbies on the walking graph).
+   floor/wall: texture kinds in textures.js · H: lobby ceiling height · up: wall above 3.2 m · trim: door-frame colour */
+const STY = {
+  base: { floor: null, wall: null, H: ROOM_H, trim: null },
+  riel: { floor: 'riel', wall: 'riel', H: 4.6, up: 'wood', trim: 0x8b6a45, props: 'riel' },
+  thor: { floor: 'grid', wall: 'display', H: ROOM_H, trim: 0x6d5a43 },
+  geo:  { floor: 'terrazzo', wall: 'stone', H: 9.5, up: 'stone', trim: 0x8a7a5c, props: 'atrium', sky: true },
+  phys: { floor: 'terrazzo', wall: 'mural', hallWall: 'white', H: 3.8, up: 'paint', trim: 0x2b2b2b },
+  pmb:  { floor: 'diag', wall: 'art', H: ROOM_H, trim: 0x5c5650 },
+  res:  { floor: 'lino', wall: 'res', H: ROOM_H, trim: 0x1f6f6a, props: 'res' },
+  old:  { floor: 'terracotta', wall: 'old', H: ROOM_H, trim: 0x5e4630 },
+};
+const BSTY = { place_riel: 'riel', thorvaldson: 'thor', geology: 'geo', physics: 'phys', pmb: 'pmb', admin: 'pmb', sask_hall: 'res', quappelle: 'res', quappelle_add: 'res' };
+const styleOf = bid => STY[BSTY[bid]] || STY.base;
+
 function buildInterior(net, mats) {
-  const grp = new THREE.Group(), floor = new Geo(), ceil = new Geo(), wall = new Geo(), Y = .03;
-  const frames = [];
-  for (const rm of net.rooms) {
-    const N = rm.lobby ? 32 : 20, r = rm.r, c = rm.p;
-    const at = a => new THREE.Vector3(c.x + Math.cos(a) * r, Y, c.z + Math.sin(a) * r);
-    for (let i = 0; i < N; i++) {
-      const a0 = i / N * Math.PI * 2, a1 = (i + 1) / N * Math.PI * 2, p = at(a0), q = at(a1), cc = c.clone().setY(Y);
-      floor.tri(cc, q, p, [[c.x / 2, c.z / 2], [q.x / 2, q.z / 2], [p.x / 2, p.z / 2]], UP);
-      ceil.tri(up(cc, ROOM_H), up(q, ROOM_H), up(p, ROOM_H), [[c.x / 2.4, c.z / 2.4], [q.x / 2.4, q.z / 2.4], [p.x / 2.4, p.z / 2.4]], UP.clone().negate());
-      // skip wall segments inside an opening (stairs or hallway)
-      const blocked = rm.open.some(o => [p, q, p.clone().lerp(q, .5)].some(v => {
-        const dx = v.x - c.x, dz = v.z - c.z, fwd = dx * o.dir.x + dz * o.dir.z, lat = Math.abs(dx * o.dir.z - dz * o.dir.x);
-        return fwd > 0 && lat < o.hw + .05;
-      }));
-      if (!blocked) wall.quad(p, q, up(q, ROOM_H), up(p, ROOM_H), [[i * r * .2 / 4, 0], [(i + 1) * r * .2 / 4, 0], [(i + 1) * r * .2 / 4, 1], [i * r * .2 / 4, 1]], new THREE.Vector3(c.x - p.x, 0, c.z - p.z));
+  const grp = new THREE.Group(), Y = .03, frames = [], geos = new Map(), cache = new Map();
+  const bucket = (key, mat) => { if (!geos.has(key)) geos.set(key, { g: new Geo(), mat }); return geos.get(key).g; };
+  const M = (key, make) => { if (!cache.has(key)) cache.set(key, make()); return cache.get(key); };
+  const floorM = k => k ? M('f' + k, () => new THREE.MeshStandardMaterial({ map: TX.ifloor(k), roughness: k === 'lino' || k === 'riel' ? .32 : .5 })) : mats.tiles;
+  const wallM = k => k ? M('w' + k, () => new THREE.MeshStandardMaterial({ map: TX.iwall(k), roughness: .85, side: THREE.DoubleSide })) : mats.wall.plain;
+  const upM = k => M('u' + k, () => new THREE.MeshStandardMaterial({ map: TX.iupper(k), roughness: .8, side: THREE.DoubleSide }));
+  const skyM = () => M('sky', () => { const [m, e] = TX.skylight(); return new THREE.MeshStandardMaterial({ map: m, emissiveMap: e, emissive: 0xffffff, emissiveIntensity: 1, roughness: .3 }); });
+  const std = (c, o = {}) => M('c' + c + JSON.stringify(o), () => new THREE.MeshStandardMaterial({ color: c, roughness: .6, ...o }));
+  const mesh = (geo, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; grp.add(m); return m; };
+  const inOpening = (rm, v, margin) => rm.open.some(o => {
+    const dx = v.x - rm.p.x, dz = v.z - rm.p.z, fwd = dx * o.dir.x + dz * o.dir.z, lat = Math.abs(dx * o.dir.z - dz * o.dir.x);
+    return fwd > -margin && lat < o.hw + margin;
+  });
+  // spots for furniture: off every walking line (centre to each opening), spread round the room
+  const spots = (rm, rad, n, margin = .9) => {
+    const out = [];
+    for (let k = 0; k < 36 && out.length < n; k++) {
+      const a = (k * 7 % 36) / 36 * Math.PI * 2, v = new THREE.Vector3(rm.p.x + Math.cos(a) * rad, 0, rm.p.z + Math.sin(a) * rad);
+      if (!inOpening(rm, v, margin) && out.every(q => q.distanceTo(v) > 2.2)) out.push(v);
     }
-    for (const o of rm.open) frames.push({ c, r, o });
+    return out;
+  };
+
+  for (const rm of net.rooms) {
+    const st = rm.lobby ? styleOf(rm.bid) : { ...styleOf(rm.bid), H: ROOM_H }, H = st.H;
+    const N = rm.lobby ? 32 : 20, r = rm.r, c = rm.p, seg = 2 * r * Math.sin(Math.PI / N);
+    const at = a => new THREE.Vector3(c.x + Math.cos(a) * r, Y, c.z + Math.sin(a) * r);
+    const F = bucket('f' + st.floor, floorM(st.floor)), Cg = st.sky && rm.lobby ? bucket('sky', skyM()) : bucket('ceil', mats.ceil),
+      Wg = bucket('w' + st.wall, wallM(st.wall)), Ug = H > ROOM_H + .01 ? bucket('u' + st.up, upM(st.up)) : null;
+    for (let i = 0; i < N; i++) {
+      const a0 = i / N * Math.PI * 2, a1 = (i + 1) / N * Math.PI * 2, p = at(a0), q = at(a1), cc = c.clone().setY(Y), nrm = new THREE.Vector3(c.x - p.x, 0, c.z - p.z);
+      F.tri(cc, q, p, [[c.x / 2, c.z / 2], [q.x / 2, q.z / 2], [p.x / 2, p.z / 2]], UP);
+      Cg.tri(up(cc, H), up(q, H), up(p, H), [[c.x / 2.4, c.z / 2.4], [q.x / 2.4, q.z / 2.4], [p.x / 2.4, p.z / 2.4]], UP.clone().negate());
+      const u0 = i * seg / 4, u1 = (i + 1) * seg / 4;
+      // cut the segment exactly where an opening crosses it, so the wall meets the door frame with no gap
+      let keep = [[0, 1]];
+      for (const o of rm.open) {
+        const L = v => (v.x - c.x) * o.dir.z - (v.z - c.z) * o.dir.x, Fw = v => (v.x - c.x) * o.dir.x + (v.z - c.z) * o.dir.z;
+        let lo = 0, hi = 1;
+        const lim = (f0, f1, sgn, k) => {      // keep t where sgn*(f0 + t(f1-f0)) < k
+          const a = sgn * f0, b = sgn * (f1 - f0);
+          if (Math.abs(b) < 1e-9) { if (a >= k) { lo = 1; hi = 0; } return; }
+          const t = (k - a) / b; if (b > 0) hi = Math.min(hi, t); else lo = Math.max(lo, t);
+        };
+        lim(L(p), L(q), 1, o.hw); lim(L(p), L(q), -1, o.hw); lim(Fw(p), Fw(q), -1, 0);
+        if (hi > lo) keep = keep.flatMap(([x, y]) => [[x, Math.min(y, lo)], [Math.max(x, hi), y]].filter(([m, n]) => n - m > 1e-3));
+      }
+      for (const [t0, t1] of keep) {
+        const a = p.clone().lerp(q, t0), b = p.clone().lerp(q, t1), ua = u0 + (u1 - u0) * t0, ub = u0 + (u1 - u0) * t1;
+        Wg.quad(a, b, up(b, ROOM_H), up(a, ROOM_H), [[ua, 0], [ub, 0], [ub, 1], [ua, 1]], nrm);
+      }
+      if (Ug) Ug.quad(up(p, ROOM_H), up(q, ROOM_H), up(q, H), up(p, H), [[u0, 0], [u1, 0], [u1, H - ROOM_H], [u0, H - ROOM_H]], nrm);
+    }
+    for (const o of rm.open) frames.push({ c, r, o, trim: st.trim });
     if (rm.lobby) {   // hanging name sign, readable from both sides
       const b = net.B[rm.bid], sg = new THREE.Mesh(new THREE.PlaneGeometry(2.6, .65), new THREE.MeshBasicMaterial({ map: TX.sign(short(b.name), 'Ground floor'), side: THREE.DoubleSide }));
       sg.position.set(c.x, ROOM_H - .55, c.z); sg.userData.face = true; grp.add(sg);
+      if (st.props) props(rm, st, H);
     }
   }
+
+  function props(rm, st, H) {
+    const c = rm.p, r = rm.r;
+    if (st.props === 'riel') {                       // cream columns with a green sign band, yellow chairs (Place Riel concourse)
+      if (r >= 4.5) for (const v of spots(rm, r - 1.1, 4, 1.1)) {
+        mesh(new THREE.BoxGeometry(.6, H, .6), std(0xe6dcc6), v.x, Y + H / 2, v.z);
+        mesh(new THREE.BoxGeometry(.64, .3, .64), std(0x0b6b3d), v.x, Y + 2.7, v.z);
+      }
+      for (const v of spots(rm, r - .55, 5, .7)) {
+        const ry = Math.atan2(c.x - v.x, c.z - v.z), back = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry)).multiplyScalar(-.22);
+        mesh(new THREE.BoxGeometry(.48, .06, .46), std(0xf2b705, { roughness: .4 }), v.x, Y + .46, v.z, ry);
+        mesh(new THREE.BoxGeometry(.48, .45, .05), std(0xf2b705, { roughness: .4 }), v.x + back.x, Y + .72, v.z + back.z, ry);
+        mesh(new THREE.CylinderGeometry(.025, .025, .44, 6), std(0x333333, { metalness: .6 }), v.x, Y + .22, v.z);
+      }
+    } else if (st.props === 'atrium') {              // multi-storey atrium: balcony ring, columns, big planters (Geology, Museum of Natural Sciences)
+      const lv = 4.6, inner = r - 1.8, N = 40, ring = new Geo();
+      for (let i = 0; i < N; i++) {
+        const a0 = i / N * Math.PI * 2, a1 = (i + 1) / N * Math.PI * 2;
+        const P = (a, rr, h) => new THREE.Vector3(c.x + Math.cos(a) * rr, h, c.z + Math.sin(a) * rr);
+        ring.quad(P(a0, inner, lv), P(a0, r, lv), P(a1, r, lv), P(a1, inner, lv), [[0, 0], [1, 0], [1, 1], [0, 1]], UP);
+        ring.quad(P(a1, inner, lv - .35), P(a1, r, lv - .35), P(a0, r, lv - .35), P(a0, inner, lv - .35), [[0, 0], [1, 0], [1, 1], [0, 1]], UP.clone().negate());
+        ring.quad(P(a0, inner, lv - .35), P(a1, inner, lv - .35), P(a1, inner, lv), P(a0, inner, lv), [[0, 0], [1, 0], [1, 1], [0, 1]], new THREE.Vector3(c.x - P(a0, 1, 0).x, 0, c.z - P(a0, 1, 0).z));
+        bucket('glass', mats.glass).quad(P(a0, inner + .05, lv), P(a1, inner + .05, lv), P(a1, inner + .05, lv + 1.05), P(a0, inner + .05, lv + 1.05), [[0, 0], [1, 0], [1, 1], [0, 1]], UP);
+        bucket('rail', std(0xd9d2c0, { metalness: .3 })).quad(P(a0, inner, lv + 1.05), P(a0, inner + .12, lv + 1.05), P(a1, inner + .12, lv + 1.05), P(a1, inner, lv + 1.05), [[0, 0], [1, 0], [1, 1], [0, 1]], UP);
+      }
+      grp.add(new THREE.Mesh(ring.build(), std(0xe9e1cf, { side: THREE.DoubleSide })));
+      for (const v of spots(rm, inner - .2, 6, .6)) mesh(new THREE.CylinderGeometry(.28, .3, lv - .35, 14), std(0xe9e1cf), v.x, Y + (lv - .35) / 2, v.z);
+      // dinosaur skeleton cast on a plinth, set along the wall and clear of every walking line
+      let dino = null;
+      for (let k = 0; k < 48 && !dino; k++) {
+        const a = k / 48 * Math.PI * 2, rr = r * .55, v = new THREE.Vector3(c.x + Math.cos(a) * rr, 0, c.z + Math.sin(a) * rr), t = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a));
+        if ([-3.4, -1.7, 0, 1.7, 3.4].every(d => !inOpening(rm, v.clone().addScaledVector(t, d), 1.2))) dino = { v, t };
+      }
+      if (dino) grp.add(skeleton(dino.v, Math.atan2(-dino.t.z, dino.t.x)));
+      const leaf = [0x2f6b2c, 0x3d7d33, 0x285c26, 0x4b8a3a];
+      for (const v of spots(rm, r * .6, 3, 1.4).filter(v => !dino || v.distanceTo(dino.v) > 4.5)) {
+        mesh(new THREE.CylinderGeometry(1.0, .9, .6, 18), std(0xb3a07c), v.x, Y + .3, v.z);
+        mesh(new THREE.CylinderGeometry(.94, .94, .04, 18), std(0x4a3726), v.x, Y + .6, v.z);
+        const tall = 5 + (v.x * 7 % 2 + 2) % 2;
+        mesh(new THREE.CylinderGeometry(.09, .14, tall, 7), std(0x6b5036), v.x, Y + .6 + tall / 2, v.z);
+        for (let k = 0; k < 9; k++) {
+          const h = 2.4 + k / 9 * (tall - 1), s = .45 + (1 - k / 9) * .5 + (k * 37 % 10) / 40, a = k * 2.4;
+          mesh(new THREE.IcosahedronGeometry(s, 0), std(leaf[k % 4], { flatShading: true, roughness: .8 }), v.x + Math.cos(a) * .45, Y + h, v.z + Math.sin(a) * .45, a);
+        }
+      }
+    } else if (st.props === 'res') {                 // residence lounge: teal two-seat benches with low tables (Voyageur Place)
+      for (const v of spots(rm, r - .9, 3, .8)) {
+        const ry = Math.atan2(c.x - v.x, c.z - v.z), back = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry)).multiplyScalar(-.32);
+        mesh(new THREE.BoxGeometry(1.4, .42, .7), std(0x2a8f95, { roughness: .9 }), v.x, Y + .21, v.z, ry);
+        mesh(new THREE.BoxGeometry(1.4, .5, .14), std(0x2a8f95, { roughness: .9 }), v.x + back.x, Y + .66, v.z + back.z, ry);
+        const f = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry)).multiplyScalar(.9);
+        mesh(new THREE.BoxGeometry(.7, .4, .7), std(0xe8e2d4), v.x + f.x, Y + .2, v.z + f.z, ry);
+      }
+    }
+  }
+
+  // stylised theropod skeleton cast (the Geology atrium has shown skeleton replicas, historically a T. rex)
+  function skeleton(at, ry) {
+    const g = new THREE.Group(), bone = std(0xd9cfb6, { roughness: .7 }), dark = std(0x3b3f42);
+    const put = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
+    const limb = (a, b, rad) => { const d = b.clone().sub(a), m = put(new THREE.CylinderGeometry(rad * .8, rad, d.length(), 7), bone, 0, 0, 0);
+      m.position.copy(a).addScaledVector(d, .5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); };
+    put(new THREE.BoxGeometry(7.4, .35, 1.8), dark, -.3, .175, 0);                       // plinth
+    const spine = new THREE.CatmullRomCurve3([[-4.2, 1.0], [-2.6, 1.9], [-.6, 2.65], [1.2, 2.45], [2.3, 2.75], [2.8, 3.05]].map(([x, y]) => new THREE.Vector3(x, y, 0)));
+    for (let i = 0; i <= 44; i++) { const t = i / 44, p = spine.getPoint(t), s = .07 + .13 * Math.sin(Math.min(1, t * 1.6) * Math.PI / 2); put(new THREE.BoxGeometry(s * 1.2, s * 1.6, s * 1.1), bone, p.x, p.y, p.z); }
+    for (let x = -.3; x <= 1.5; x += .22) {                                               // ribs
+      const p = spine.getPoint(.47 + (x + .3) / 1.8 * .3), rr = .55 - Math.abs(x - .5) * .18;
+      const rib = put(new THREE.TorusGeometry(rr, .03, 5, 12, Math.PI), bone, p.x, p.y - rr * .05, 0); rib.rotation.set(Math.PI, Math.PI / 2, 0);
+    }
+    const head = spine.getPoint(1);
+    put(new THREE.BoxGeometry(1.05, .42, .38), bone, head.x + .45, head.y - .05, 0);
+    put(new THREE.BoxGeometry(.95, .12, .32), bone, head.x + .42, head.y - .36, 0);
+    for (const z of [-.32, .32]) {                                                        // legs and little arms
+      const hip = new THREE.Vector3(-.6, 2.45, z), knee = new THREE.Vector3(.05, 1.35, z), ank = new THREE.Vector3(-.45, .55, z);
+      limb(hip, knee, .13); limb(knee, ank, .09); limb(ank, new THREE.Vector3(.15, .4, z), .06);
+      limb(new THREE.Vector3(1.6, 2.2, z * .8), new THREE.Vector3(1.85, 1.85, z * .9), .035);
+    }
+    g.scale.setScalar(.75); g.position.set(at.x, .03, at.z); g.rotation.y = ry;
+    return g;
+  }
+
   for (const [a, b] of net.halls) {
     const A = net.rooms[a], Bq = net.rooms[b], u = new THREE.Vector3(Bq.p.x - A.p.x, 0, Bq.p.z - A.p.z), D = u.length(); u.normalize();
     const hw = HALL_W / 2, sa = Math.sqrt(Math.max(0, A.r * A.r - hw * hw)), sb = Math.sqrt(Math.max(0, Bq.r * Bq.r - hw * hw));
     if (D - sa - sb < .2) continue;
+    const pair = [A.bid, Bq.bid].sort().join('|'), st = pair === 'geology|physics' ? STY.old : styleOf(A.bid), wk = st.hallWall || st.wall;
     const n = new THREE.Vector3(-u.z, 0, u.x), P = (d, lat, h = Y) => A.p.clone().addScaledVector(u, d).addScaledVector(n, lat).setY(h);
-    const f0 = sa - .35, f1 = D - sb + .35;
-    floor.quad(P(f0, -hw, Y + .004), P(f1, -hw, Y + .004), P(f1, hw, Y + .004), P(f0, hw, Y + .004), [[f0 / 2, 0], [f1 / 2, 0], [f1 / 2, hw], [f0 / 2, hw]], UP);
-    ceil.quad(P(f0, -hw, ROOM_H - .004), P(f1, -hw, ROOM_H - .004), P(f1, hw, ROOM_H - .004), P(f0, hw, ROOM_H - .004), [[f0 / 2.4, 0], [f1 / 2.4, 0], [f1 / 2.4, HALL_W / 2.4], [f0 / 2.4, HALL_W / 2.4]], UP.clone().negate());
-    for (const sg of [1, -1]) wall.quad(P(sa, sg * hw), P(D - sb, sg * hw), P(D - sb, sg * hw, ROOM_H), P(sa, sg * hw, ROOM_H),
+    const f0 = sa - .35, f1 = D - sb + .35, F = bucket('f' + st.floor, floorM(st.floor)), Cg = bucket('ceil', mats.ceil), Wg = bucket('w' + wk, wallM(wk));
+    F.quad(P(f0, -hw, Y + .004), P(f1, -hw, Y + .004), P(f1, hw, Y + .004), P(f0, hw, Y + .004), [[f0 / 2, 0], [f1 / 2, 0], [f1 / 2, hw], [f0 / 2, hw]], UP);
+    Cg.quad(P(f0, -hw, ROOM_H - .004), P(f1, -hw, ROOM_H - .004), P(f1, hw, ROOM_H - .004), P(f0, hw, ROOM_H - .004), [[f0 / 2.4, 0], [f1 / 2.4, 0], [f1 / 2.4, HALL_W / 2.4], [f0 / 2.4, HALL_W / 2.4]], UP.clone().negate());
+    for (const sg of [1, -1]) Wg.quad(P(sa, sg * hw), P(D - sb, sg * hw), P(D - sb, sg * hw, ROOM_H), P(sa, sg * hw, ROOM_H),
       [[sa / 4, 0], [(D - sb) / 4, 0], [(D - sb) / 4, 1], [sa / 4, 1]], n.clone().multiplyScalar(-sg));
+    if (st.props === 'res') {                        // exposed service pipes along the residence corridors
+      const len = D - sa - sb, mid = P((sa + D - sb) / 2, 0);
+      [[.25, .07, 0xc9ced1], [.45, .05, 0xf3f2ee], [.6, .04, 0xc8352b]].forEach(([dy, rad, col], k) => {
+        const m = mesh(new THREE.CylinderGeometry(rad, rad, len, 8), std(col, { metalness: .5, roughness: .4 }), 0, 0, 0);
+        m.position.copy(mid).addScaledVector(n, hw - .25 - k * .17).setY(ROOM_H - dy);
+        m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), u);
+      });
+    }
   }
-  grp.add(new THREE.Mesh(floor.build(), mats.tiles), new THREE.Mesh(ceil.build(), mats.ceil), new THREE.Mesh(wall.build(), mats.wall.plain));
-  // door frames at every room opening
-  for (const { c, r, o } of frames) {
+  for (const { g, mat } of geos.values()) grp.add(new THREE.Mesh(g.build(), mat));
+  // door frames at every room opening (matching each building's trim; USask green where no look is known)
+  for (const { c, r, o, trim } of frames) {
+    const fm = trim ? std(trim, { metalness: .2, side: THREE.DoubleSide }) : mats.frame;
     const lat = o.hw, fwd = Math.sqrt(Math.max(0, r * r - lat * lat)), rot = Math.atan2(o.dir.x, o.dir.z), sv = new THREE.Vector3(o.dir.z, 0, -o.dir.x);
     for (const sg of [1, -1]) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(.18, ROOM_H - .02, .32), mats.frame);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(.18, ROOM_H - .02, .32), fm);
       m.position.copy(c).addScaledVector(o.dir, fwd).addScaledVector(sv, sg * (lat + .05)).setY(Y + ROOM_H / 2); m.rotation.y = rot; grp.add(m);
     }
-    const head = new THREE.Mesh(new THREE.BoxGeometry(2 * lat + .3, .22, .32), mats.frame);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(2 * lat + .3, .22, .32), fm);
     head.position.copy(c).addScaledVector(o.dir, fwd).setY(ROOM_H - .1); head.rotation.y = rot; grp.add(head);
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(2 * lat + .3, .04, .33), mats.gold);
-    strip.position.copy(head.position).setY(ROOM_H - .22); strip.rotation.y = rot; grp.add(strip);
+    if (!trim) {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(2 * lat + .3, .04, .33), mats.gold);
+      strip.position.copy(head.position).setY(ROOM_H - .22); strip.rotation.y = rot; grp.add(strip);
+    }
   }
   grp.traverse(o => { if (o.isMesh) o.renderOrder = 2; });
   grp.visible = false;
