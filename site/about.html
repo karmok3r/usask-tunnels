@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>About · USask Tunnels</title>
+<meta name="description" content="How the USask Tunnels map works: indoor routes, the walkthrough, live position in the tunnels, where the data comes from, privacy and accessibility.">
+<meta name="theme-color" content="#006838">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/usask-crest.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/about.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="bar">
+  <div class="wrap bar-in">
+    <a class="lockup" href="https://www.usask.ca/" target="_blank" rel="noopener" title="University of Saskatchewan homepage">
+      <img class="wm wm-dark" src="icons/usask-wordmark.svg" alt="University of Saskatchewan" width="160" height="36">
+      <img class="wm wm-light" src="icons/usask-wordmark-white.svg" alt="" width="160" height="36">
+    </a>
+    <a class="appname" href="./">Tunnels</a>
+    <nav class="top-nav" aria-label="Page">
+      <a href="#use">How to use</a>
+      <a href="#position">Live position</a>
+      <a href="#data">Data</a>
+      <a href="#privacy">Privacy</a>
+    </nav>
+    <a class="btn btn-pri" href="./">Open the map</a>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <div class="wrap hero-in">
+      <div class="hero-copy">
+        <h1>Walk the USask tunnels and skywalks without going outside</h1>
+        <p class="lead">A 3D map of the corridors that loop around the Bowl. Pick two buildings, get the indoor route, and follow it on your phone or watch a walkthrough first.</p>
+        <div class="cta">
+          <a class="btn btn-pri btn-lg" href="./">Open the map</a>
+          <a class="btn btn-lg" href="./?mode=inside&amp;walk=0">Start a walkthrough</a>
+        </div>
+      </div>
+      <dl class="facts" aria-label="The network in numbers">
+        <div><dt>1.5 km</dt><dd>of tunnels and skywalks</dd></div>
+        <div><dt>20+</dt><dd>buildings linked</dd></div>
+        <div><dt>12 min</dt><dd>for the full loop</dd></div>
+      </dl>
+    </div>
+    <p class="wrap src">Figures from the USask tunnel tour.</p>
+  </section>
+
+  <section id="use" class="block">
+    <div class="wrap">
+      <h2>How to use it</h2>
+      <div class="cols">
+        <article>
+          <h3>Three views</h3>
+          <p><b>Map</b> looks straight down at the satellite photo. <b>3D</b> tilts the campus so you can see buildings and skywalks. <b>Inside</b> puts you at eye level in the corridors.</p>
+          <p class="mute">Drag to move, pinch or scroll to zoom. Inside, drag to look around and hold the arrows to walk.</p>
+        </article>
+        <article>
+          <h3>Find a route</h3>
+          <p>Choose where you are and where you are going in the side panel (on a phone, swipe the panel up). The route is drawn in gold and listed step by step, with stairs, ramps and level changes.</p>
+          <p class="mute">Tap any building or corridor on the map for details, or to route from or to it.</p>
+        </article>
+        <article>
+          <h3>Walkthrough</h3>
+          <p>Press <b>Walk this route</b> to travel along it. The panel shows the next turn and how far away it is. Drag the bar to jump along the route, change the speed from 0.5× to 8×, or skip to any step.</p>
+        </article>
+      </div>
+
+      <h3 class="sub">Keyboard shortcuts</h3>
+      <div class="keys">
+        <table>
+          <caption class="sr">Keyboard shortcuts</caption>
+          <thead><tr><th scope="col">Keys</th><th scope="col">What they do</th></tr></thead>
+          <tbody>
+            <tr><td><kbd>W</kbd> <kbd>S</kbd> or <kbd>↑</kbd> <kbd>↓</kbd></td><td>Walk forward and back (Inside)</td></tr>
+            <tr><td><kbd>A</kbd> <kbd>D</kbd> or <kbd>←</kbd> <kbd>→</kbd></td><td>Turn left and right (Inside)</td></tr>
+            <tr><td><kbd>Shift</kbd></td><td>Walk faster (Inside)</td></tr>
+            <tr><td><kbd>Space</kbd></td><td>Pause or play the walkthrough</td></tr>
+            <tr><td><kbd>N</kbd> <kbd>P</kbd></td><td>Next or previous step</td></tr>
+            <tr><td><kbd>+</kbd> <kbd>−</kbd></td><td>Walkthrough faster or slower</td></tr>
+            <tr><td><kbd>Esc</kbd></td><td>Stop the walkthrough</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="position" class="block alt">
+    <div class="wrap split">
+      <div>
+        <h2>Live position in the tunnels</h2>
+        <p>GPS does not reach underground, so the map combines three things:</p>
+        <ol class="steps">
+          <li><b>Your phone's location.</b> Indoors it comes mostly from Wi-Fi and is often 10 to 40 m off.</li>
+          <li><b>Snapping.</b> The position is pulled onto the nearest corridor, since you can only be in one.</li>
+          <li><b>Step counting.</b> Between location updates, the motion sensor counts steps and the compass gives the direction.</li>
+        </ol>
+        <p>If the dot drifts, tap the pin button and then tap where you are. You can set your step length in the side panel.</p>
+      </div>
+      <aside class="note">
+        <h3>Before you go down</h3>
+        <p>Open the map once while you still have signal. The app saves itself on your phone, so it keeps working with weak signal in the tunnels. The satellite photo needs a connection.</p>
+        <p class="mute">On iPhone, allow motion and orientation access when asked, or step counting and the compass stay off.</p>
+      </aside>
+    </div>
+  </section>
+
+  <section id="data" class="block">
+    <div class="wrap">
+      <h2>Where the data comes from, and how exact it is</h2>
+      <div class="cols">
+        <article>
+          <h3>Corridors and routes</h3>
+          <p>Traced from the USask tunnel map and campus maps. Routes inside buildings are approximate: each building is drawn with a simple lobby and hallways, not its real floor plan.</p>
+        </article>
+        <article>
+          <h3>Buildings</h3>
+          <p>Footprints from OpenStreetMap. Heights are mostly estimated from storey counts. Facades and interiors are modelled on the USask tour video and the campus's greystone style, so treat them as a likeness, not a survey.</p>
+        </article>
+        <article>
+          <h3>Imagery</h3>
+          <p>Satellite photo and roofs from Esri World Imagery. Tunnel depth (about 4.5 m) and skywalk height (second floor) are assumed.</p>
+        </article>
+      </div>
+      <p class="credits">Imagery: Esri, Maxar, Earthstar Geographics and the GIS User Community. Footprints © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Tour video: <a href="https://youtu.be/gjWCy_jL9uA">University of Saskatchewan</a>. 3D: <a href="https://threejs.org/">three.js</a>. Font: Overpass.</p>
+    </div>
+  </section>
+
+  <section id="privacy" class="block alt">
+    <div class="wrap split">
+      <div>
+        <h2>Privacy</h2>
+        <p>Your location, steps and compass readings are used only on your phone to draw the dot. They are never sent anywhere or stored. There are no accounts, cookies, ads or analytics.</p>
+        <p>The app saves your settings (view, speed, step length) in your browser so they are there next time. Clearing your browser data removes them.</p>
+      </div>
+      <div>
+        <h3>Services the page loads from</h3>
+        <ul class="plain">
+          <li><b>Esri</b> for satellite images. Like any website, they see your IP address and which map area is requested.</li>
+          <li><b>jsDelivr</b> for the 3D library and <b>Google Fonts</b> for the typeface.</li>
+          <li><b>GitHub Pages</b> hosts the app.</li>
+        </ul>
+        <p class="mute">Your browser's own location service (often run by Google or Apple) works out the phone's position. That is between you and your browser.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="accessibility" class="block">
+    <div class="wrap split">
+      <div>
+        <h2>Accessibility</h2>
+        <p>Every control works with a keyboard and has a label for screen readers. Touch targets are at least 44 px on phones. If your device asks for less motion, camera moves and animations are skipped.</p>
+        <p>The route list gives every step as text, so you can plan a walk without the 3D view.</p>
+      </div>
+      <div>
+        <h3>Step-free routes</h3>
+        <p>Routes currently include stairs where the map has them. Use the step list to spot stairs before you go, and check accessible entrances on the <a href="https://maps.usask.ca/documents/campus-map.pdf">USask campus map</a>.</p>
+        <p>Found a problem? <a href="https://github.com/karmok3r/usask-tunnels/issues">Report it on GitHub</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="install" class="block alt">
+    <div class="wrap split">
+      <div>
+        <h2>Put it on your home screen</h2>
+        <p><b>iPhone:</b> open the map in Safari, tap Share, then Add to Home Screen.</p>
+        <p><b>Android:</b> open the map in Chrome, tap the menu, then Install app or Add to Home screen.</p>
+      </div>
+      <div>
+        <h2>About this project</h2>
+        <p>An unofficial student project. It is not made, checked or endorsed by the University of Saskatchewan. For official directions and building hours, see <a href="https://www.usask.ca/">usask.ca</a>.</p>
+        <p><a href="https://github.com/karmok3r/usask-tunnels">The source code is on GitHub</a>.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <a href="https://www.usask.ca/" target="_blank" rel="noopener" class="foot-logo">
+      <img class="wm wm-dark" src="icons/usask-wordmark.svg" alt="University of Saskatchewan" width="200" height="45">
+      <img class="wm wm-light" src="icons/usask-wordmark-white.svg" alt="" width="200" height="45">
+    </a>
+    <p class="land">The University of Saskatchewan's main campus is situated on <a href="https://indigenous.usask.ca/indigenization-reconciliation/Land-Acknowledgement.php">Treaty 6 Territory and the Homeland of the Métis.</a></p>
+    <p class="legal">USask Tunnels, an unofficial student project. Not affiliated with the University of Saskatchewan.</p>
+    <nav class="foot-nav" aria-label="Footer">
+      <a href="./">Map</a>
+      <a href="#privacy">Privacy</a>
+      <a href="#accessibility">Accessibility</a>
+      <a href="https://github.com/karmok3r/usask-tunnels">Source code</a>
+      <a href="https://www.usask.ca/">usask.ca</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

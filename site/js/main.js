@@ -98,11 +98,19 @@ function build() {
     me.ghostable.push({ fps: [b.fp], mats: mats2, ctx: true, obj: m });
   }
   scene.add(me.ctx);
+  // facade per building: approximate, from the tour video, satellite roofs and the campus's greystone style
+  const FACADE = {
+    pmb: 'gothic', admin: 'gothic', sask_hall: 'gothic', quappelle: 'gothic', athabasca: 'gothic', physics: 'gothic', thorvaldson: 'gothic', kirk: 'gothic', engineering: 'gothic',
+    arts: 'midcentury', law: 'midcentury', murray: 'midcentury', marquis: 'midcentury', wpt: 'midcentury', quappelle_add: 'midcentury',
+    geology: 'modern', agriculture: 'modern', esb: 'modern', archaeology: 'modern', john_mitchell: 'modern', gordon_oakes: 'modern',
+    place_riel: 'glass', health_sci: 'glass', csrb: 'glass',
+  }, facadeTex = {};
   for (const b of D.buildings) {
     const h = b.storeys * D.meta.storey, base = 0;
     let hsh = 0; for (const ch of b.id) hsh = (hsh * 31 + ch.charCodeAt(0)) >>> 0;   // stable per-building stone tint
     const tint = new THREE.Color().setHSL(.1 + (hsh % 7) * .006, .12 + (hsh % 5) * .03, .9 + (hsh % 3) * .035);
-    const wall = new THREE.MeshStandardMaterial({ map: wallTex, color: tint, roughness: .9, transparent: true, emissive: TX.GREEN, emissiveIntensity: 0 });
+    const fk = FACADE[b.id] || 'gothic', ft = facadeTex[fk] ||= (() => { const t = TX.facade(fk); t.repeat.set(1 / 8, -1 / 8); return t; })();
+    const wall = new THREE.MeshStandardMaterial({ map: ft, color: fk === 'glass' ? 0xffffff : tint, roughness: fk === 'glass' ? .25 : .9, metalness: fk === 'glass' ? .3 : 0, transparent: true, emissive: TX.GREEN, emissiveIntensity: 0 });
     const roofM = roof.clone(); roofM.transparent = true;
     const grp = new THREE.Group();
     for (const f of b.fp) {
@@ -443,7 +451,7 @@ function startAnim(fromStep = 0) {
   });
   st.forEach((s, k) => { s.instr = k ? instruction(st[k - 1], s, pts, st[k + 1]) : { text: 'Start', turn: 0 }; });
   anim = { pts, cum, steps: st, d: st[Math.min(fromStep, st.length - 1)].start, last: performance.now(), base: mode === 'inside' ? 1.6 : 38,
-    mult: +$('hudSpeed').value || 1, paused: false, step: -1 };
+    mult: +pref('speed', 1) || 1, paused: false, step: -1 };
   $('hudJump').innerHTML = st.map((s, k) => `<option value="${k}">${k + 1}. ${esc(s.name)}</option>`).join('');
   setPlayIcon(false);
   if (fromStep) jumpStep(fromStep); else if (mode === 'inside') { const p = posAt(anim.d); fp.yaw = Math.atan2(-p.dir.x, -p.dir.z); }
@@ -467,7 +475,8 @@ function instruction(prev, s, pts, after) {
 }
 function setPlayIcon(paused) {
   $('hudPlayIco').setAttribute('d', paused ? 'M7 5l12 7-12 7z' : 'M6 5h4v14H6zm8 0h4v14h-4z');
-  $('hudPlay').setAttribute('aria-label', paused ? 'Play' : 'Pause'); $('hudPlay').title = paused ? 'Play' : 'Pause';
+  $('hudPlay').setAttribute('aria-label', paused ? 'Play (Space)' : 'Pause (Space)'); $('hudPlay').title = paused ? 'Play (Space)' : 'Pause (Space)';
+  $('hud').classList.toggle('paused', paused);
 }
 function jumpStep(k) {
   if (!anim) return;
@@ -475,6 +484,23 @@ function jumpStep(k) {
   anim.d = anim.steps[k].start + .01; anim.step = -1;
   if (mode === 'inside') { const p = posAt(anim.d); fp.yaw = Math.atan2(-p.dir.x, -p.dir.z); }
 }
+const SPEEDS = [.5, 1, 2, 4, 8];
+let seeking = false;
+function setSpeed(v) {
+  if (!SPEEDS.includes(v)) v = 1;
+  if (anim) anim.mult = v; keep('speed', v);
+  $('hudSpeed').querySelectorAll('button').forEach(b => { const on = +b.dataset.v === v; b.setAttribute('aria-checked', on); b.classList.toggle('on', on); });
+  $('hudCyc').textContent = v + '×'; $('hudCyc').setAttribute('aria-label', `Walking speed ${v}×, tap to change`);
+}
+function stepSpeed(dir, wrap) {
+  const cur = SPEEDS.indexOf(+pref('speed', 1)), n = cur + dir;
+  setSpeed(SPEEDS[wrap ? (n + SPEEDS.length) % SPEEDS.length : Math.max(0, Math.min(SPEEDS.length - 1, n))]);
+}
+function curStep() { const k = anim.steps.findIndex(s => anim.d < s.end - 1e-3); return k < 0 ? anim.steps.length - 1 : k; }
+function togglePlay() { if (!anim) return; if (anim.d >= anim.cum[anim.cum.length - 1] - 1e-3) jumpStep(0); anim.paused = !anim.paused; setPlayIcon(anim.paused); }
+function prevStep() { if (!anim) return; const cur = curStep(); jumpStep(anim.d - anim.steps[cur].start > 8 ? cur : cur - 1); }
+function nextStep() { if (!anim) return; jumpStep(curStep() + 1); }
+function faceAlong() { if (anim && mode === 'inside') { const p = posAt(anim.d); fp.yaw = Math.atan2(-p.dir.x, -p.dir.z); } }
 function stopAnim() { if (!anim) return; anim = null; controls.enabled = mode !== 'inside'; $('hud').hidden = true; document.body.classList.remove('walking'); }
 function posAt(d) {
   const a = anim; let i = 1; while (i < a.cum.length - 1 && a.cum[i] < d) i++;
@@ -504,16 +530,21 @@ function animTick(now) {
   const s = a.steps[k], nx = a.steps[k + 1];
   if (k !== a.step) {
     a.step = k; $('hudJump').value = String(k);
-    $('hudStep').textContent = `Step ${k + 1} of ${a.steps.length} · ${s.level}`;
+    $('hudStep').textContent = s.level;
     $('hudTxt').textContent = s.name;
+    $('hudCount').textContent = `Step ${k + 1} of ${a.steps.length}`;
   }
-  const left = Math.max(0, Math.round(s.end - a.d));
-  $('hudNext').textContent = nx ? `In ${left} m: ${nx.instr.text}` : `Arriving in ${left} m`;
+  const left = Math.max(0, Math.round(s.end - a.d)), rest = Math.max(0, total - a.d), done = a.d >= total - 1e-3;
+  $('hudDist').textContent = done ? 'You have arrived' : nx ? `In ${left} m` : `${left} m to go`;
+  $('hudNext').textContent = done ? s.name : nx ? nx.instr.text : `Arrive at ${s.name}`;
+  $('hudLeft').textContent = done ? '' : `${Math.round(rest / 10) * 10} m, about ${Math.max(1, Math.round(rest / 80))} min left`;
   const turn = nx && left < 25 ? nx.instr.turn : 0;
   $('hudArrow').style.transform = `rotate(${Math.round(turn)}deg)`;
-  $('hudBar').style.width = (100 * a.d / total).toFixed(1) + '%';
+  $('hud').classList.toggle('done', done);
+  if (!seeking) { const sk = $('hudSeek'); sk.value = String(Math.round(1000 * a.d / total)); sk.style.setProperty('--p', (100 * a.d / total).toFixed(2) + '%'); }
+  else $('hudSeek').style.setProperty('--p', ($('hudSeek').value / 10) + '%');
   $('where').textContent = `${s.name} · ${s.level}`;
-  if (a.d >= total && !a.paused) { a.paused = true; setPlayIcon(true); $('hudNext').textContent = 'You have arrived.'; }
+  if (done && !a.paused) { a.paused = true; setPlayIcon(true); }
 }
 
 /* ---------------- selection ---------------- */
@@ -609,6 +640,14 @@ function gestures() {
   addEventListener('keydown', e => {
     if (e.target.closest('input,select,textarea')) return;
     if (e.key === 'Escape') { stopAnim(); placing = false; document.body.classList.remove('placing'); }
+    if (anim) {   // walkthrough shortcuts
+      const btn = e.target.closest('button');
+      if (e.code === 'Space' && !btn) { togglePlay(); e.preventDefault(); return; }
+      if (e.code === 'KeyN') { nextStep(); return; }
+      if (e.code === 'KeyP') { prevStep(); return; }
+      if (e.key === '+' || e.key === '=') { stepSpeed(1); return; }
+      if (e.key === '-' || e.key === '_') { stepSpeed(-1); return; }
+    }
     if (mode === 'inside') {
       if (map[e.code]) { keys[map[e.code]] = true; e.preventDefault(); }
       if (e.code === 'ArrowLeft' || e.code === 'KeyA') fp.yaw += .12;
@@ -725,14 +764,24 @@ function ui() {
   $('swap').addEventListener('click', () => { const f = $('from').value; $('from').value = $('to').value; $('to').value = f; computeRoute(); });
   $('walk').addEventListener('click', () => { computeRoute(); startAnim(); if (coarse) openSheet(false); });
   $('tour').addEventListener('click', () => { tourRoute(); startAnim(); if (coarse) openSheet(false); });
+  // site menu
+  const menu = $('menu'), menuBtn = $('menuBtn');
+  const setMenu = open => { menu.hidden = !open; menuBtn.setAttribute('aria-expanded', open); if (open) menu.querySelector('a').focus(); };
+  menuBtn.addEventListener('click', e => { e.stopPropagation(); setMenu(menu.hidden); });
+  document.addEventListener('click', e => { if (!menu.hidden && !e.target.closest('#brand')) setMenu(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { setMenu(false); menuBtn.focus(); } });
   $('hudStop').addEventListener('click', stopAnim);
-  $('hudPlay').addEventListener('click', () => { if (!anim) return; if (anim.d >= anim.cum[anim.cum.length - 1]) jumpStep(0); anim.paused = !anim.paused; setPlayIcon(anim.paused); });
-  $('hudPrev').addEventListener('click', () => { if (!anim) return; const k = anim.steps.findIndex(s => anim.d < s.end - 1e-3); const cur = k < 0 ? anim.steps.length - 1 : k;
-    jumpStep(anim.d - anim.steps[cur].start > 8 ? cur : cur - 1); });
-  $('hudFwd').addEventListener('click', () => { if (!anim) return; const k = anim.steps.findIndex(s => anim.d < s.end - 1e-3); jumpStep((k < 0 ? anim.steps.length : k) + 1); });
-  $('hudSpeed').addEventListener('change', e => { if (anim) anim.mult = +e.target.value; keep('speed', +e.target.value); });
-  $('hudSpeed').value = String(pref('speed', 1));
+  $('hudPlay').addEventListener('click', togglePlay);
+  $('hudPrev').addEventListener('click', prevStep);
+  $('hudFwd').addEventListener('click', nextStep);
+  $('hudSpeed').querySelectorAll('button').forEach(b => b.addEventListener('click', () => setSpeed(+b.dataset.v)));
+  $('hudCyc').addEventListener('click', () => stepSpeed(1, true));
+  setSpeed(pref('speed', 1));
   $('hudJump').addEventListener('change', e => jumpStep(+e.target.value));
+  const seek = $('hudSeek');
+  seek.addEventListener('pointerdown', () => { seeking = true; });
+  for (const ev of ['pointerup', 'pointercancel', 'change', 'blur']) seek.addEventListener(ev, () => { seeking = false; });
+  seek.addEventListener('input', () => { if (!anim) return; const total = anim.cum[anim.cum.length - 1]; anim.d = Math.min(total, +seek.value / 1000 * total); anim.step = -1; faceAlong(); });
   document.querySelectorAll('#modes button').forEach(b => b.addEventListener('click', () => { stopAnim(); setMode(b.dataset.m); }));
   $('xray').addEventListener('change', e => { xray = e.target.checked; keep('xray2', xray); applyXray(); });
   $('labs').checked = showLabels; $('labs').addEventListener('change', e => { showLabels = e.target.checked; keep('labels', showLabels); });

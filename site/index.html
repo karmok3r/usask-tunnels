@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>USask Tunnels</title>
 <meta name="description" content="3D map of the University of Saskatchewan tunnels and skywalks around the Bowl, with indoor routes and live position for walking the tunnels on a phone.">
-<meta name="theme-color" content="#0b6b3d">
+<meta name="theme-color" content="#006838">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/usask-crest.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
@@ -28,10 +28,23 @@
   <canvas id="c" aria-label="3D map of the USask tunnels and skywalks"></canvas>
   <div id="labels"></div>
   <div id="tip" hidden></div>
-  <div id="loading">Loading the USask tunnel map…</div>
+  <div id="loading"><img src="icons/usask-wordmark-white.svg" alt="University of Saskatchewan" width="200" height="45"><p>Loading the tunnel map…</p></div>
 
   <header id="top">
-    <a id="brand" href="https://www.usask.ca/" target="_blank" rel="noopener" title="University of Saskatchewan homepage"><img id="mark" src="icons/usask-crest.svg" alt="University of Saskatchewan" width="22" height="26"><span>USask Tunnels</span></a>
+    <div id="brand">
+      <a id="usaskLink" href="https://www.usask.ca/" target="_blank" rel="noopener" title="University of Saskatchewan homepage"><img id="mark" src="icons/usask-wordmark.svg" alt="University of Saskatchewan" width="134" height="30"></a>
+      <a class="appname" href="about.html">Tunnels</a>
+      <button type="button" id="menuBtn" aria-expanded="false" aria-controls="menu" aria-label="Menu" title="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg></button>
+      <nav id="menu" aria-label="Site" hidden>
+        <a href="about.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16z"/></svg>About this app</a>
+        <a href="about.html#use"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 5.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM9.8 8.9 7 23h2.1l1.8-8 2.1 2v6h2v-7.5l-2.1-2 .6-3A7.3 7.3 0 0 0 19 13v-2a5 5 0 0 1-4.3-2.4l-1-1.6a2 2 0 0 0-1.7-1c-.3 0-.5.1-.8.1L6 8.3V13h2V9.6l1.8-.7"/></svg>How to use it</a>
+        <a href="about.html#privacy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1 3 5v6c0 5.6 3.8 10.7 9 12 5.2-1.3 9-6.4 9-12V5l-9-4zm0 10.9h7c-.5 4.1-3.3 7.8-7 8.9V12H5V6.3l7-3.1v8.7z"/></svg>Privacy</a>
+        <a href="about.html#accessibility"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm9 7h-6v13h-2v-6h-2v6H9V9H3V7h18v2z"/></svg>Accessibility</a>
+        <hr>
+        <a href="https://github.com/karmok3r/usask-tunnels" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.4 16.6 4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0 4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z"/></svg>Source code</a>
+        <a href="https://www.usask.ca/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7h-2v7zM14 3v2h3.6l-9.8 9.8 1.4 1.4L19 6.4V10h2V3h-7z"/></svg>usask.ca</a>
+      </nav>
+    </div>
     <div id="modes" role="group" aria-label="View">
       <button type="button" data-m="map" aria-pressed="true">Map</button>
       <button type="button" data-m="3d" aria-pressed="false">3D</button>
@@ -71,19 +84,30 @@
   </div>
 
   <div id="hud" hidden>
-    <div class="hudmain">
+    <div class="hudhead">
       <svg id="hudArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 8h-4.5v10h-5V11H5z"/></svg>
-      <div class="hudtxt"><small id="hudStep"></small><b id="hudTxt">Walking</b><span id="hudNext"></span><div class="bar"><i id="hudBar"></i></div></div>
+      <div class="hudtxt" aria-live="polite">
+        <b id="hudDist"></b>
+        <span id="hudNext">Walking</span>
+        <small><span id="hudTxt"></span><i class="sep" aria-hidden="true"></i><span id="hudStep"></span></small>
+      </div>
+      <button type="button" id="hudStop" class="hudx" aria-label="Stop the walkthrough (Esc)" title="Stop (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12 19 17.6 17.6 19 12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z"/></svg></button>
+    </div>
+    <div class="hudseek">
+      <label class="sr" for="hudSeek">Position along the route</label>
+      <input type="range" id="hudSeek" min="0" max="1000" step="1" value="0">
+      <div class="hudmeta"><span id="hudCount"></span><span id="hudLeft"></span></div>
     </div>
     <div class="hudctl">
-      <button type="button" id="hudPrev" aria-label="Previous step" title="Previous step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zm3 7l10-7v14z"/></svg></button>
-      <button type="button" id="hudPlay" aria-label="Pause" title="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="hudPlayIco" d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg></button>
-      <button type="button" id="hudFwd" aria-label="Next step" title="Next step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM5 5l10 7-10 7z"/></svg></button>
-      <label class="sr" for="hudSpeed">Speed</label>
-      <select id="hudSpeed" title="Speed"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select>
-      <label class="sr" for="hudJump">Skip to</label>
-      <select id="hudJump" title="Skip to a place"></select>
-      <button type="button" id="hudStop">Stop</button>
+      <button type="button" id="hudPrev" class="ic" aria-label="Previous step (P)" title="Previous step (P)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zm3 7l10-7v14z"/></svg></button>
+      <button type="button" id="hudPlay" class="play" aria-label="Pause (Space)" title="Pause (Space)"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="hudPlayIco" d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg></button>
+      <button type="button" id="hudFwd" class="ic" aria-label="Next step (N)" title="Next step (N)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM5 5l10 7-10 7z"/></svg></button>
+      <div id="hudSpeed" class="seg" role="radiogroup" aria-label="Walking speed (+ and −)">
+        <button type="button" role="radio" data-v=".5">0.5×</button><button type="button" role="radio" data-v="1">1×</button><button type="button" role="radio" data-v="2">2×</button><button type="button" role="radio" data-v="4">4×</button><button type="button" role="radio" data-v="8">8×</button>
+      </div>
+      <button type="button" id="hudCyc" class="cyc" aria-label="Walking speed, tap to change">1×</button>
+      <label class="sr" for="hudJump">Skip to a step</label>
+      <div class="jump"><select id="hudJump" title="Skip to a step"></select></div>
     </div>
   </div>
 </div>
@@ -125,7 +149,7 @@
     </section>
     <footer>
       <p>Heights are mostly estimates; tunnel depth (about 4.5 m) and skywalk height (level 2) are assumed. Corridor routes follow the USask tunnel and campus maps and are approximate inside buildings.</p>
-      <p>Imagery: Esri, Maxar, Earthstar Geographics, and the GIS User Community. Footprints © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Tour video: <a href="https://youtu.be/gjWCy_jL9uA">University of Saskatchewan</a>. An unofficial student project, not affiliated with USask.</p>
+      <p>Imagery: Esri, Maxar, Earthstar Geographics, and the GIS User Community. Footprints © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Tour video: <a href="https://youtu.be/gjWCy_jL9uA">University of Saskatchewan</a>. An unofficial student project, not affiliated with USask. <a href="about.html">About this app</a>.</p>
     </footer>
   </div>
 </aside>

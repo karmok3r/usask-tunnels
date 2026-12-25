@@ -2,7 +2,7 @@
 // Palette: USask green and gold, greystone, terrazzo.
 import * as THREE from 'three';
 
-export const GREEN = '#0b6b3d', GOLD = '#f5b800', DEEP = '#073d24';
+export const GREEN = '#006838', GOLD = '#fcd006', DEEP = '#073d24';
 
 let seed = 7;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -284,4 +284,57 @@ export function skylight() {
   g.fillStyle = '#dfeef6'; g.fillRect(0, 0, S, S); ge.fillStyle = '#9fb8c4'; ge.fillRect(0, 0, S, S);
   for (const k of [g, ge]) { k.fillStyle = '#5b6468'; k.fillRect(0, 0, S, 10); k.fillRect(0, 0, 10, S); k.fillRect(S / 2 - 3, 0, 6, S); }
   return [tex(c), tex(e)];
+}
+
+/* ---------- building facades, one texture = 8 m wide x 8 m tall (two 4 m storeys) ---------- */
+// gothic: greystone fieldstone with Tyndall-stone trim and mullioned windows (Bowl buildings, 1910s-20s)
+// midcentury: greystone with long ribbon windows · modern: Tyndall/greystone panels with large punched windows
+// glass: curtain wall with a stone base band
+export function facade(kind) {
+  const S = 512, px = S / 8, [c, g] = canvas(S, S);
+  const glassG = (x, y, w, h) => { const grd = g.createLinearGradient(0, y, 0, y + h); grd.addColorStop(0, '#6f8798'); grd.addColorStop(1, '#2f3d48'); g.fillStyle = grd; g.fillRect(x, y, w, h); };
+  const rubble = (base) => {
+    g.fillStyle = base; g.fillRect(0, 0, S, S);
+    for (let r = 0; r < 8 / .35; r++) { let x = -rnd() * 30; while (x < S) { const w = 14 + rnd() * 34, v = Math.floor(rnd() * 46);
+      g.fillStyle = `rgb(${150 + v},${146 + v},${138 + v})`; g.fillRect(x + 1, r * px * .35 + 1, w - 2, px * .35 - 2); x += w; } }
+  };
+  const TYN = '#e3d7bd';
+  if (kind === 'gothic') {
+    rubble('#9b968c');
+    for (let st = 0; st < 2; st++) {
+      const y0 = (st * 4 + .9) * px, h = 2.3 * px;
+      g.fillStyle = TYN; g.fillRect(0, (st * 4 + 3.55) * px, S, .18 * px);           // string course
+      for (const x0 of [.8, 4.8]) {                                                 // two windows of three lights per 8 m
+        const x = x0 * px, w = 2.4 * px;
+        g.fillStyle = TYN; g.fillRect(x - 6, y0 - 8, w + 12, h + 14);
+        glassG(x, y0, w, h);
+        g.fillStyle = TYN; for (const k of [1, 2]) g.fillRect(x + k * w / 3 - 3, y0, 6, h); g.fillRect(x, y0 + h * .68, w, 5);
+        g.strokeStyle = 'rgba(200,200,190,.25)'; g.lineWidth = 1;
+        for (let i = 1; i < 9; i++) { g.beginPath(); g.moveTo(x, y0 + i * h / 9); g.lineTo(x + w, y0 + i * h / 9); g.stroke(); }
+      }
+    }
+  } else if (kind === 'midcentury') {
+    rubble('#a19b90');
+    for (let st = 0; st < 2; st++) {
+      const y0 = (st * 4 + 1.1) * px, h = 1.6 * px;
+      g.fillStyle = TYN; g.fillRect(0, y0 - 10, S, 10); g.fillRect(0, y0 + h, S, 12);
+      glassG(0, y0, S, h);
+      g.fillStyle = '#d9d4c8'; for (let k = 0; k < 8; k++) g.fillRect(k * px - 2, y0, 4, h);
+    }
+  } else if (kind === 'modern') {
+    g.fillStyle = '#d6cbb2'; g.fillRect(0, 0, S, S);
+    g.strokeStyle = 'rgba(120,105,80,.35)'; g.lineWidth = 2;
+    for (let y = 0; y < S; y += px * .8) { g.beginPath(); g.moveTo(0, y); g.lineTo(S, y); g.stroke(); }
+    for (let x = 0; x < S; x += px * 1.6) for (let y = 0; y < S; y += px * .8) { g.beginPath(); g.moveTo(x + (y / (px * .8) % 2) * px * .8, y); g.lineTo(x + (y / (px * .8) % 2) * px * .8, y + px * .8); g.stroke(); }
+    for (let st = 0; st < 2; st++) for (const x0 of [.6, 3.3, 6.0]) {
+      const x = x0 * px, y = (st * 4 + 1) * px, w = 1.6 * px, h = 2.2 * px;
+      glassG(x, y, w, h); g.fillStyle = '#4b5156'; g.fillRect(x, y, w, 5); g.fillRect(x, y + h - 5, w, 5); g.fillRect(x + w / 2 - 2, y, 4, h);
+    }
+  } else {                                                                          // glass curtain wall
+    glassG(0, 0, S, S);
+    for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(190,215,230,${rnd() * .12})`; g.fillRect(Math.floor(rnd() * 8) * px, Math.floor(rnd() * 8) * px, px, px); }
+    g.fillStyle = '#b9c0c4'; for (let k = 0; k <= 8; k++) g.fillRect(k * px - 2, 0, 4, S);
+    for (let st = 0; st < 2; st++) { g.fillRect(0, st * 4 * px, S, 8); g.fillRect(0, (st * 4 + 2) * px, S, 3); }
+  }
+  return tex(c);
 }
