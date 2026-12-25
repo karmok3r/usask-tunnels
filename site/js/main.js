@@ -361,7 +361,8 @@ const keys = {};
 function whereText(pos) {
   const e = net.edges[pos.edge], p = pointAt(net, pos);
   const nm = e.kind === 'link' ? net.links[e.linkId].name : e.name;
-  return `${nm} · ${levelName(p.y)}`;
+  const ramp = e.kind === 'link' && net.links[e.linkId].type === 'ramp';
+  return `${nm} · ${ramp ? 'Ramp between levels' : levelName(p.y)}`;
 }
 
 /* ---------------- routes ---------------- */

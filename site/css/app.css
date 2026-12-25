@@ -141,4 +141,17 @@ footer{font-size:13px;color:var(--mute);border-top:1px solid var(--line);padding
   #hudJump{max-width:none}
   #brand span:last-child{display:none}
 }
-@media (prefers-reduced-motion:reduce){#sheet{transition:none}}
+@media (pointer:coarse){
+  .hudctl button,.hudctl select,#modes button{min-height:44px}
+  .hudctl button{min-width:44px}
+  .go{width:44px;height:44px}
+  .chips button{min-height:44px}
+  .chk{min-height:44px}
+}
+/* phone held sideways: the mini-map would cover the view switch, so the walkthrough panel carries the location instead */
+@media (max-width:900px) and (max-height:520px){
+  body.walking #nav{display:none}
+  #nav{bottom:calc(76px + 120px + var(--safe-b))}
+  #miniBox{width:128px}#mini{width:120px;height:80px}
+}
+@media (prefers-reduced-motion:reduce){#sheet,#hudArrow,#northIco{transition:none}}
