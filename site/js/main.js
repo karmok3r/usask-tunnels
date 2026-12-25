@@ -33,9 +33,11 @@ async function boot() {
   net = buildNetwork(D);
   build();
   ui();
-  // let the logo finish revealing (about 1.9 s from page start), then fade the loading screen away
-  const ld = $('loading'), wait = reduced ? 0 : Math.max(0, 1900 - performance.now());
-  setTimeout(() => { ld.classList.add('out'); ld.addEventListener('transitionend', () => ld.remove(), { once: true }); setTimeout(() => ld.remove(), 900); }, wait);
+  // let the whole logo finish drawing (about 4.4 s from page start), then fade the loading screen away; a tap or key skips it
+  const ld = $('loading'); let gone = false;
+  const hide = () => { if (gone) return; gone = true; ld.classList.add('out'); setTimeout(() => ld.remove(), 800); removeEventListener('keydown', hide); };
+  ld.addEventListener('pointerdown', hide); addEventListener('keydown', hide);
+  setTimeout(hide, reduced ? 0 : Math.max(0, 4400 - performance.now()));
   requestAnimationFrame(frame);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   // URL options: ?mode=map|3d|inside  ?view=<corridor id> (open that corridor)  ?sim (simulate the tour walk)
@@ -311,19 +313,19 @@ function miniSetup() {
   const k = Math.min(cv.width / (x1 - x0), cv.height / (z1 - z0));
   Object.assign(mini, { k, x0: x0 - (cv.width / k - (x1 - x0)) / 2, z0: z0 - (cv.height / k - (z1 - z0)) / 2, dpr });
   const L = document.createElement('canvas'); L.width = cv.width; L.height = cv.height; const g = L.getContext('2d');
-  g.fillStyle = '#eef1ea'; g.fillRect(0, 0, L.width, L.height);
+  g.fillStyle = '#18211d'; g.fillRect(0, 0, L.width, L.height);
   const P = (x, z) => [(x - mini.x0) * k, (z - mini.z0) * k];
   for (const b of D.buildings) for (const f of b.fp) {
     g.beginPath(); f.forEach(([x, z], i) => { const [u, v] = P(x, z); i ? g.lineTo(u, v) : g.moveTo(u, v); }); g.closePath();
-    g.fillStyle = b.net ? '#d5cdbb' : '#e2ded4'; g.fill(); g.strokeStyle = '#b9b09b'; g.lineWidth = dpr * .6; g.stroke();
+    g.fillStyle = b.net ? '#3a4741' : '#27312d'; g.fill(); g.strokeStyle = '#4b5952'; g.lineWidth = dpr * .6; g.stroke();
   }
   g.lineCap = g.lineJoin = 'round';
   for (const id in net.links) {
     const l = net.links[id], line = () => { g.beginPath(); l.pts.forEach((p, i) => { const [u, v] = P(p.x, p.z); i ? g.lineTo(u, v) : g.moveTo(u, v); }); };
-    if (l.type === 'tunnel') { line(); g.strokeStyle = TX.GOLD; g.lineWidth = dpr * 5; g.stroke(); line(); g.strokeStyle = TX.GREEN; g.lineWidth = dpr * 3.4; g.stroke(); }
-    else { line(); g.strokeStyle = TX.GREEN; g.lineWidth = dpr * 4.2; g.stroke(); line(); g.strokeStyle = '#a9d6ea'; g.lineWidth = dpr * 2.2; g.stroke(); }
+    if (l.type === 'tunnel') { line(); g.strokeStyle = '#0a2a1a'; g.lineWidth = dpr * 5.4; g.stroke(); line(); g.strokeStyle = '#2fae6c'; g.lineWidth = dpr * 3.4; g.stroke(); }
+    else { line(); g.strokeStyle = '#0a2a1a'; g.lineWidth = dpr * 4.6; g.stroke(); line(); g.strokeStyle = '#8fc3dc'; g.lineWidth = dpr * 2.2; g.stroke(); }
   }
-  g.fillStyle = '#c8352b'; g.font = `800 ${11 * dpr}px Overpass, sans-serif`; g.textAlign = 'center';
+  g.fillStyle = '#ff6b5e'; g.font = `700 ${11 * dpr}px Geist, sans-serif`; g.textAlign = 'center';
   g.fillText('N', L.width - 12 * dpr, 14 * dpr);
   g.beginPath(); g.moveTo(L.width - 12 * dpr, 17 * dpr); g.lineTo(L.width - 16 * dpr, 25 * dpr); g.lineTo(L.width - 8 * dpr, 25 * dpr); g.fill();
   mini.layer = L;
@@ -348,7 +350,7 @@ function miniDraw(now) {
     const view = new THREE.Vector3().subVectors(t, camera.position).setY(0); if (view.lengthSq() < 1e-6) view.set(0, 0, -1); view.normalize();
     const r = THREE.MathUtils.clamp(camera.position.distanceTo(t) * .35 * k, 10 * dpr, 34 * dpr), a = Math.atan2(view.z, view.x);
     g.beginPath(); g.moveTo(u - view.x * r * .5, v - view.z * r * .5); g.arc(u - view.x * r * .5, v - view.z * r * .5, r, a - .45, a + .45); g.closePath();
-    g.fillStyle = 'rgba(16,32,26,.18)'; g.fill(); g.strokeStyle = 'rgba(16,32,26,.65)'; g.lineWidth = dpr; g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.16)'; g.fill(); g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = dpr; g.stroke();
   }
   if (me2) {
     const [u, v] = P(me2.x, me2.z);

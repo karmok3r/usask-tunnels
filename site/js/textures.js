@@ -144,10 +144,10 @@ export function sign(text, sub = '') {
   g.fillStyle = GREEN; g.fillRect(0, 0, 1024, 256);
   g.fillStyle = GOLD; g.fillRect(0, 232, 1024, 24);
   g.fillStyle = '#fff'; g.textBaseline = 'middle';
-  let size = 104; g.font = `800 ${size}px Overpass, Arial, sans-serif`;
-  while (g.measureText(text).width > 900 && size > 40) { size -= 6; g.font = `800 ${size}px Overpass, Arial, sans-serif`; }
+  let size = 104; g.font = `800 ${size}px Geist, Arial, sans-serif`;
+  while (g.measureText(text).width > 900 && size > 40) { size -= 6; g.font = `800 ${size}px Geist, Arial, sans-serif`; }
   g.fillText(text, 56, sub ? 92 : 118);
-  if (sub) { g.font = '600 52px Overpass, Arial, sans-serif'; g.globalAlpha = .85; g.fillText(sub, 58, 178); g.globalAlpha = 1; }
+  if (sub) { g.font = '600 52px Geist, Arial, sans-serif'; g.globalAlpha = .85; g.fillText(sub, 58, 178); g.globalAlpha = 1; }
   return tex(c, false);
 }
 
