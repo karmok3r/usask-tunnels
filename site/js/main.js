@@ -107,9 +107,9 @@ function build() {
     scene.add(grp);
     B[b.id] = { ...b, h, wall, roofM, pos: new THREE.Vector3(b.c[0], 0, b.c[1]) };
     me.ghostable.push({ fps: b.fp, mats: [wall, roofM], id: b.id });
-    const el = document.createElement('button'); el.type = 'button'; el.className = 'lab'; el.textContent = short(b.name);
+    const el = document.createElement('button'); el.type = 'button'; el.className = b.net ? 'lab' : 'lab off'; el.textContent = short(b.name);
     el.addEventListener('click', () => select('b', b.id, true));
-    $('labels').appendChild(el); labels.push({ el, id: b.id, p: new THREE.Vector3(b.c[0], h + 3, b.c[1]) });
+    $('labels').appendChild(el); labels.push({ el, id: b.id, net: !!b.net, p: new THREE.Vector3(b.c[0], h + 3, b.c[1]) });
   }
 
   // corridors
@@ -392,7 +392,7 @@ function showRoute(w, msg) {
   if (!w || !w.length) { box.innerHTML = `<p class="mute">${esc(msg || 'No indoor route between these places.')}</p>`; $('rsum').textContent = ''; return; }
   const pts = walkPoints(net, w).map(p => p.clone().setY(p.y + 1.2));
   const curve = new THREE.CurvePath(); for (let i = 1; i < pts.length; i++) curve.add(new THREE.LineCurve3(pts[i - 1], pts[i]));
-  routeMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, pts.length * 8, .55, 8, false),
+  routeMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, pts.length * 8, 1.5, 8, false),
     new THREE.MeshBasicMaterial({ color: TX.GOLD, transparent: true, opacity: .9, depthTest: false }));
   const fl = walkPoints(net, w).map(p => p.clone().setY(p.y + .04)), fc = new THREE.CurvePath();
   for (let i = 1; i < fl.length; i++) fc.add(new THREE.LineCurve3(fl[i - 1], fl[i]));
@@ -403,7 +403,7 @@ function showRoute(w, msg) {
   const count = k => st.filter(s => s.type === k).length;
   $('rsum').textContent = `${Math.round(total / 10) * 10} m · about ${Math.max(1, Math.round(total / 80))} min`;
   box.innerHTML = `${msg ? `<p class="mute">${esc(msg)}</p>` : ''}
-    <div class="figs"><div><b>${Math.round(total / 10) * 10} m</b>straight-line estimate</div><div><b>${Math.max(1, Math.round(total / 80))} min</b>at a steady walk</div><div><b>${count('tunnel')} + ${count('skywalk')}</b>tunnels + skywalks</div></div>
+    <div class="figs"><div><b>${Math.round(total / 10) * 10} m</b>approximate</div><div><b>${Math.max(1, Math.round(total / 80))} min</b>at a steady walk</div><div><b>${count('tunnel')}<span> tunnel${count('tunnel') === 1 ? '' : 's'}</span></b>${count('skywalk')} skywalk${count('skywalk') === 1 ? '' : 's'}</div></div>
     <ol class="steps">${st.map(s => {
       const lk = s.linkId ? net.links[s.linkId] : null, t = lk?.t;
       return `<li><i class="dot t-${s.type}"></i><div><button type="button" class="link" data-k="${lk ? 'l' : 'b'}" data-id="${esc(lk ? s.linkId : s.bid)}">${esc(s.name)}</button><small>${esc(TYPE[s.type] || '')} · ${Math.max(1, Math.round(s.len))} m${t != null ? ` · <a href="${D.meta.video}?t=${t}" target="_blank" rel="noopener">video ${mmss(t)}</a>` : ''}</small></div><button type="button" class="go" data-step="${st.indexOf(s)}" aria-label="Walk from ${esc(s.name)}" title="Walk from here"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg></button></li>`;
@@ -660,16 +660,16 @@ function placeLabels() {
   const show = showLabels && mode !== 'inside';
   $('labels').hidden = !show; if (!show) return;
   const w = $('stage').clientWidth, h = $('stage').clientHeight, placed = [];
-  const order = labels.map(l => ({ l, d: l.p.distanceTo(camera.position) })).sort((a, b) => a.d - b.d);
+  const order = labels.map(l => ({ l, d: l.p.distanceTo(camera.position) + (l.net ? 0 : 1e4) })).sort((a, b) => a.d - b.d);
   for (const { l } of order) {
     tmp.copy(l.p).project(camera);
-    const x = (tmp.x + 1) / 2 * w, y = (1 - tmp.y) / 2 * h, bw = l.el.offsetWidth || 80, bh = 24;
-    const box = [x - bw / 2, y - bh, x + bw / 2, y];
+    const x = (tmp.x + 1) / 2 * w, y = (1 - tmp.y) / 2 * h, bw = l.el.offsetWidth || 80, bh = 22;
+    const lx = Math.max(4, Math.min(w - bw - 4, x - bw / 2)), box = [lx, y - bh, lx + bw, y];
     const off = tmp.z > 1 || x < -40 || x > w + 40 || y < 0 || y > h + 20;
     const hit = placed.some(p => box[0] < p[2] && box[2] > p[0] && box[1] < p[3] && box[3] > p[1]);
     const vis = !off && (!hit || l.el.classList.contains('sel'));
     l.el.style.visibility = vis ? 'visible' : 'hidden';
-    if (vis) { placed.push(box); l.el.style.transform = `translate(${x - bw / 2}px,${y - bh}px)`; }
+    if (vis) { placed.push(box); l.el.style.transform = `translate(${lx}px,${y - bh}px)`; }
   }
 }
 

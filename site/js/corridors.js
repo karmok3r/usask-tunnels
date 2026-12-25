@@ -206,12 +206,14 @@ export function buildCorridors(net, mats) {
   group.add(interior);
 
   // map bands: a wide flat strip over each tunnel, like the official map, shown in Map and 3D views
-  const bands = new THREE.Group(), bandM = new THREE.MeshBasicMaterial({ color: TX.GREEN, transparent: true, opacity: .62, depthTest: false }),
-    edgeM = new THREE.MeshBasicMaterial({ color: TX.GOLD, transparent: true, opacity: .9, depthTest: false });
+  // dark casing underneath, fill on top (explicit render order so the casing never covers the fill);
+  // gold is kept for the user's route only
+  const flatM = c => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .92, depthTest: false }),
+    bands = new THREE.Group(), edgeM = flatM(TX.DEEP), fillM = { tunnel: flatM(TX.GREEN), skywalk: flatM('#8fc3dc'), ramp: flatM('#8fc3dc') };
   for (const id in net.links) {
-    const l = net.links[id]; if (l.type === 'skywalk') continue;
+    const l = net.links[id], tun = l.type === 'tunnel';
     const flat = l.pts.map(p => p.clone().setY(.35));
-    for (const [w, m, o] of [[10, edgeM, 3], [8, bandM, 3]]) {
+    for (const [w, m, o] of [[tun ? 9 : 7.5, edgeM, 2], [tun ? 6.5 : 5, fillM[l.type] || fillM.tunnel, 3]]) {
       const { L, R } = offsets(flat, w), g = new Geo();
       for (let i = 0; i + 1 < flat.length; i++) g.quad(R[i], R[i + 1], L[i + 1], L[i], [[0, 0], [1, 0], [1, 1], [0, 1]], UP);
       const mesh = new THREE.Mesh(g.build(), m); mesh.renderOrder = o; mesh.userData = { kind: 'l', id }; bands.add(mesh); pick.push(mesh);
